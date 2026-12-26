@@ -1,0 +1,11 @@
+{
+	"required": false,
+	"package": "dev.season.api.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"DimensionDataStorageMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}

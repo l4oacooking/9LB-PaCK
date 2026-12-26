@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "WCB",
+    "CSC"
+  ],
+  "key": {
+    "W": "minecraft:white_dye",
+    "B": "minecraft:black_dye",
+    "C": "minecraft:copper_ingot",
+    "S": "minecraft:smooth_stone"
+  },
+  "result": {
+    "id": "season:races_finish",
+    "count": 1
+  }
+}

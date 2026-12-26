@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "season:bank_counter",
+    "season:concert_poster",
+    "season:ticket_gate",
+    "season:contests_stage",
+    "season:contests_screen",
+    "season:jobs_trophy",
+    "season:market_stall",
+    "season:home_sign",
+    "season:museum_case",
+    "season:museum_frame",
+    "season:museum_desk",
+    "season:museum_treasure_chest",
+    "season:races_board"
+  ]
+}

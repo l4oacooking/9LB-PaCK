@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "season:ticket_gate",
+    "season:market_stall",
+    "season:home_sign",
+    "season:town_stone",
+    "season:museum_pedestal",
+    "season:museum_case",
+    "season:museum_frame",
+    "season:museum_desk",
+    "season:museum_treasure_chest",
+    "season:races_start",
+    "season:races_checkpoint",
+    "season:races_finish",
+    "season:races_board"
+  ]
+}

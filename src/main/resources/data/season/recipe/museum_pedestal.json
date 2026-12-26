@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SWS",
+    " S ",
+    "SCS"
+  ],
+  "key": {
+    "S": [
+      "minecraft:diorite",
+      "minecraft:quartz_block",
+      "minecraft:calcite",
+      "minecraft:stone"
+    ],
+    "W": "#minecraft:wool",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "season:museum_pedestal",
+    "count": 2
+  }
+}

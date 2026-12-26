@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:copper_ingot",
+    "minecraft:feather"
+  ],
+  "result": {
+    "id": "season:races_track_book",
+    "count": 1
+  }
+}

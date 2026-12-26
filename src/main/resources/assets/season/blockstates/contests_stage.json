@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "season:block/contests_stage"
+    },
+    "facing=east": {
+      "model": "season:block/contests_stage",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "season:block/contests_stage",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "season:block/contests_stage",
+      "y": 270
+    }
+  }
+}

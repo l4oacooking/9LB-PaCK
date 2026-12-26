@@ -1,0 +1,8 @@
+version:4671
+key_key.freelook:key.keyboard.left.alt
+key_key.toggleSprint:key.keyboard.unknown
+key_key.toggleSneak:key.keyboard.unknown
+key_api.chats.sidebar.open:key.keyboard.unknown
+key_axolotlclient_waypoints.world_map:key.keyboard.comma
+key_axolotlclient_waypoints.waypoints_menu:key.keyboard.period
+key_axolotlclient_waypoints.create_waypoint:key.keyboard.y

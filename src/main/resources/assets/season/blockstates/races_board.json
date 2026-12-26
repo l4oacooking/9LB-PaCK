@@ -1,0 +1,124 @@
+{
+  "variants": {
+    "facing=north,half=lower,right=false,wall=true": {
+      "model": "season:block/races_board_wall_lower_left"
+    },
+    "facing=east,half=lower,right=false,wall=true": {
+      "model": "season:block/races_board_wall_lower_left",
+      "y": 90
+    },
+    "facing=south,half=lower,right=false,wall=true": {
+      "model": "season:block/races_board_wall_lower_left",
+      "y": 180
+    },
+    "facing=west,half=lower,right=false,wall=true": {
+      "model": "season:block/races_board_wall_lower_left",
+      "y": 270
+    },
+    "facing=north,half=lower,right=false,wall=false": {
+      "model": "season:block/races_board_post_lower_left"
+    },
+    "facing=east,half=lower,right=false,wall=false": {
+      "model": "season:block/races_board_post_lower_left",
+      "y": 90
+    },
+    "facing=south,half=lower,right=false,wall=false": {
+      "model": "season:block/races_board_post_lower_left",
+      "y": 180
+    },
+    "facing=west,half=lower,right=false,wall=false": {
+      "model": "season:block/races_board_post_lower_left",
+      "y": 270
+    },
+    "facing=north,half=lower,right=true,wall=true": {
+      "model": "season:block/races_board_wall_lower_right"
+    },
+    "facing=east,half=lower,right=true,wall=true": {
+      "model": "season:block/races_board_wall_lower_right",
+      "y": 90
+    },
+    "facing=south,half=lower,right=true,wall=true": {
+      "model": "season:block/races_board_wall_lower_right",
+      "y": 180
+    },
+    "facing=west,half=lower,right=true,wall=true": {
+      "model": "season:block/races_board_wall_lower_right",
+      "y": 270
+    },
+    "facing=north,half=lower,right=true,wall=false": {
+      "model": "season:block/races_board_post_lower_right"
+    },
+    "facing=east,half=lower,right=true,wall=false": {
+      "model": "season:block/races_board_post_lower_right",
+      "y": 90
+    },
+    "facing=south,half=lower,right=true,wall=false": {
+      "model": "season:block/races_board_post_lower_right",
+      "y": 180
+    },
+    "facing=west,half=lower,right=true,wall=false": {
+      "model": "season:block/races_board_post_lower_right",
+      "y": 270
+    },
+    "facing=north,half=upper,right=false,wall=true": {
+      "model": "season:block/races_board_wall_upper_left"
+    },
+    "facing=east,half=upper,right=false,wall=true": {
+      "model": "season:block/races_board_wall_upper_left",
+      "y": 90
+    },
+    "facing=south,half=upper,right=false,wall=true": {
+      "model": "season:block/races_board_wall_upper_left",
+      "y": 180
+    },
+    "facing=west,half=upper,right=false,wall=true": {
+      "model": "season:block/races_board_wall_upper_left",
+      "y": 270
+    },
+    "facing=north,half=upper,right=false,wall=false": {
+      "model": "season:block/races_board_post_upper_left"
+    },
+    "facing=east,half=upper,right=false,wall=false": {
+      "model": "season:block/races_board_post_upper_left",
+      "y": 90
+    },
+    "facing=south,half=upper,right=false,wall=false": {
+      "model": "season:block/races_board_post_upper_left",
+      "y": 180
+    },
+    "facing=west,half=upper,right=false,wall=false": {
+      "model": "season:block/races_board_post_upper_left",
+      "y": 270
+    },
+    "facing=north,half=upper,right=true,wall=true": {
+      "model": "season:block/races_board_wall_upper_right"
+    },
+    "facing=east,half=upper,right=true,wall=true": {
+      "model": "season:block/races_board_wall_upper_right",
+      "y": 90
+    },
+    "facing=south,half=upper,right=true,wall=true": {
+      "model": "season:block/races_board_wall_upper_right",
+      "y": 180
+    },
+    "facing=west,half=upper,right=true,wall=true": {
+      "model": "season:block/races_board_wall_upper_right",
+      "y": 270
+    },
+    "facing=north,half=upper,right=true,wall=false": {
+      "model": "season:block/races_board_post_upper_right"
+    },
+    "facing=east,half=upper,right=true,wall=false": {
+      "model": "season:block/races_board_post_upper_right",
+      "y": 90
+    },
+    "facing=south,half=upper,right=true,wall=false": {
+      "model": "season:block/races_board_post_upper_right",
+      "y": 180
+    },
+    "facing=west,half=upper,right=true,wall=false": {
+      "model": "season:block/races_board_post_upper_right",
+      "y": 270
+    }
+  }
+}

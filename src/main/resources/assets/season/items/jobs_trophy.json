@@ -1,0 +1,18 @@
+{
+  "model": {
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "season:item/jobs_trophy"
+      },
+      {
+        "type": "minecraft:special",
+        "base": "season:item/jobs_trophy",
+        "model": {
+          "type": "minecraft:player_head"
+        }
+      }
+    ]
+  }
+}

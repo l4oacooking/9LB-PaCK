@@ -1,0 +1,15 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:has_component",
+    "component": "season:tour_truck_cargo",
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "season:item/tour_truck_loaded"
+    },
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "season:item/tour_truck"
+    }
+  }
+}

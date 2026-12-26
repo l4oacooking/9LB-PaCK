@@ -1,0 +1,7 @@
+{
+  "parent": "season:block/market_stall_upper",
+  "textures": {
+    "particle": "season:block/market_awning_blue",
+    "awning": "season:block/market_awning_blue"
+  }
+}

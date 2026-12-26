@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,waterlogged=false": {
+      "model": "season:block/races_start"
+    },
+    "facing=north,waterlogged=true": {
+      "model": "season:block/races_start_afloat"
+    },
+    "facing=east,waterlogged=false": {
+      "model": "season:block/races_start",
+      "y": 90
+    },
+    "facing=east,waterlogged=true": {
+      "model": "season:block/races_start_afloat",
+      "y": 90
+    },
+    "facing=south,waterlogged=false": {
+      "model": "season:block/races_start",
+      "y": 180
+    },
+    "facing=south,waterlogged=true": {
+      "model": "season:block/races_start_afloat",
+      "y": 180
+    },
+    "facing=west,waterlogged=false": {
+      "model": "season:block/races_start",
+      "y": 270
+    },
+    "facing=west,waterlogged=true": {
+      "model": "season:block/races_start_afloat",
+      "y": 270
+    }
+  }
+}

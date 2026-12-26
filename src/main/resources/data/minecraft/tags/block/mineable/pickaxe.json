@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "season:town_stone",
+    "season:museum_pedestal",
+    "season:races_start",
+    "season:races_checkpoint",
+    "season:races_finish"
+  ]
+}

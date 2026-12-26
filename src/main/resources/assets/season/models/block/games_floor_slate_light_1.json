@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "season:block/games_floor_slate_light_1",
+    "up": "season:block/games_floor_slate_light_1",
+    "down": "season:block/games_floor_slate_below",
+    "north": "season:block/games_floor_slate_side",
+    "south": "season:block/games_floor_slate_side",
+    "east": "season:block/games_floor_slate_side",
+    "west": "season:block/games_floor_slate_side"
+  }
+}

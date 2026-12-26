@@ -1,0 +1,9 @@
+{
+  "render_settings": {
+    "fog_settings": {
+      "atmospheric": {
+        "distance_chunks": -1
+      }
+    }
+  }
+}

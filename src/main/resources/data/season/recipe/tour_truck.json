@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CIC",
+    "III",
+    "MBM"
+  ],
+  "key": {
+    "C": "minecraft:chest",
+    "I": "minecraft:iron_ingot",
+    "M": "minecraft:minecart",
+    "B": "minecraft:gold_ingot"
+  },
+  "result": {
+    "id": "season:tour_truck",
+    "count": 1
+  }
+}

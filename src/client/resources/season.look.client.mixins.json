@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "package": "dev.season.client.look.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TitleScreenMixin",
+    "WindowTitleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

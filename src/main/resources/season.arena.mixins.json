@@ -1,0 +1,8 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "dev.season.arena.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": ["EntityMixin", "PlayerAdvancementsMixin", "ServerPlayerMixin", "TamableAnimalMixin"],
+	"injectors": { "defaultRequire": 0 }
+}

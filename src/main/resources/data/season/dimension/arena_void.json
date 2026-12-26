@@ -1,0 +1,7 @@
+{
+  "type": "season:arena_void",
+  "generator": {
+    "type": "season:arena_copy",
+    "biome": "minecraft:plains"
+  }
+}

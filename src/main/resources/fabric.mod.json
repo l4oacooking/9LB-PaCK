@@ -1,0 +1,68 @@
+{
+	"schemaVersion": 1,
+	"id": "season",
+	"version": "${version}",
+	"name": "9LB PaCK",
+	"authors": [
+		"L4oa"
+	],
+	"icon": "assets/season/icon.png",
+	"description": "Money, a bank, shops, workers, secret missions, tournaments, concerts and more for a survival server with friends.",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.season.Season",
+			"dev.season.arena.Arena",
+			"dev.season.bank.Bank",
+			"dev.season.market.Market",
+			"dev.season.jobs.Jobs",
+			"dev.season.workers.Workers",
+			"dev.season.missions.Missions",
+			"dev.season.games.Games",
+			"dev.season.races.Races",
+			"dev.season.events.Events",
+			"dev.season.museum.Museum",
+			"dev.season.concerts.Concerts",
+			"dev.season.contests.Contests"
+		],
+		"client": [
+			"dev.season.client.SeasonClient",
+			"dev.season.client.look.StartScreen",
+			"dev.season.client.arena.ArenaClient",
+			"dev.season.client.bank.BankClient",
+			"dev.season.client.market.MarketClient",
+			"dev.season.client.jobs.JobsClient",
+			"dev.season.client.workers.WorkersClient",
+			"dev.season.client.missions.MissionsClient",
+			"dev.season.client.games.GamesClient",
+			"dev.season.client.races.RacesClient",
+			"dev.season.client.events.EventsClient",
+			"dev.season.client.museum.MuseumClient",
+			"dev.season.client.concerts.ConcertsClient",
+			"dev.season.client.contests.ContestsClient"
+		]
+	},
+	"mixins": [
+		"season.mixins.json",
+		"season.arena.mixins.json",
+		"season.missions.mixins.json",
+		{
+			"config": "season.arena.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "season.contests.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "season.look.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.17.3",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

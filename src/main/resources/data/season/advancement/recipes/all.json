@@ -1,0 +1,33 @@
+{
+  "criteria": {
+    "joined": {
+      "trigger": "minecraft:tick"
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "season:bank_counter",
+      "season:concert_poster",
+      "season:ticket_gate",
+      "season:tour_truck",
+      "season:contests_stage",
+      "season:contests_screen",
+      "season:phone",
+      "season:jobs_poster",
+      "season:market_stall",
+      "season:home_sign",
+      "season:town_stone",
+      "season:rubber_duck",
+      "season:museum_pedestal",
+      "season:museum_case",
+      "season:museum_frame",
+      "season:museum_desk",
+      "season:museum_treasure_chest",
+      "season:races_start",
+      "season:races_checkpoint",
+      "season:races_finish",
+      "season:races_board",
+      "season:races_track_book"
+    ]
+  }
+}

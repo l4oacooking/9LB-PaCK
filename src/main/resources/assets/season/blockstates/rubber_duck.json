@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,waterlogged=false": {
+      "model": "season:block/rubber_duck"
+    },
+    "facing=north,waterlogged=true": {
+      "model": "season:block/rubber_duck_floating"
+    },
+    "facing=east,waterlogged=false": {
+      "model": "season:block/rubber_duck",
+      "y": 90
+    },
+    "facing=east,waterlogged=true": {
+      "model": "season:block/rubber_duck_floating",
+      "y": 90
+    },
+    "facing=south,waterlogged=false": {
+      "model": "season:block/rubber_duck",
+      "y": 180
+    },
+    "facing=south,waterlogged=true": {
+      "model": "season:block/rubber_duck_floating",
+      "y": 180
+    },
+    "facing=west,waterlogged=false": {
+      "model": "season:block/rubber_duck",
+      "y": 270
+    },
+    "facing=west,waterlogged=true": {
+      "model": "season:block/rubber_duck_floating",
+      "y": 270
+    }
+  }
+}

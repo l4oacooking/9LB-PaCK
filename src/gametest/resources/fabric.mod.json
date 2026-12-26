@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "season-test",
+	"version": "1.0.0",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"dev.season.test.core.CoreTest",
+			"dev.season.test.bank.BankTest",
+			"dev.season.test.market.MarketTest",
+			"dev.season.test.jobs.JobsTest",
+			"dev.season.test.workers.WorkersTest",
+			"dev.season.test.missions.MissionsTest",
+			"dev.season.test.arena.ArenaTest",
+			"dev.season.test.games.GamesTest",
+			"dev.season.test.races.RacesTest",
+			"dev.season.test.races.RacesNetTest",
+			"dev.season.test.races.TournamentTest",
+			"dev.season.test.events.EventsTest",
+			"dev.season.test.museum.MuseumTest",
+			"dev.season.test.museum.TreasureTest",
+			"dev.season.test.concerts.TruckTest",
+			"dev.season.test.concerts.ConcertsTest",
+			"dev.season.test.contests.ContestsTest"
+		],
+		"fabric-client-gametest": [
+			"dev.season.test.look.LookAround",
+			"dev.season.test.look.Panorama"
+		]
+	},
+	"depends": {
+		"season": "*"
+	}
+}

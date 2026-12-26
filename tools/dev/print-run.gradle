@@ -1,0 +1,13 @@
+allprojects { afterEvaluate { p ->
+	// The other mods of the real server too: Lithium broke a thing that worked without it (2026-12-26). Not the voice chat, it wants a port of its own.
+	def others = new File(p.projectDir, '../../share/server/mods').canonicalFile.listFiles()?.findAll { it.name.endsWith('.jar') && !(it.name =~ /^(season|fabric-api|voicechat)/) } ?: []
+	if (!others) throw new GradleException('no mods in share/server/mods')
+	p.dependencies.add('modLocalRuntime', p.files(others))
+	p.tasks.register('printRun') {
+		dependsOn 'compileGametestJava', 'processGametestResources', 'classes', 'clientClasses', p.tasks.runGameTest.taskDependencies
+		doLast {
+			def r = p.tasks.runGameTest
+			new File(p.projectDir, 'run-setup.json').text = groovy.json.JsonOutput.toJson([classpath: r.classpath.files*.path, jvm: r.allJvmArgs, args: r.args, main: r.mainClass.get(), dir: r.workingDir.path, java: r.javaLauncher.getOrNull()?.executablePath?.toString()])
+		}
+	}
+} }

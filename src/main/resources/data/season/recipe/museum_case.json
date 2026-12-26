@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "GWG",
+    "PCP"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "W": "#minecraft:wool",
+    "P": "#minecraft:planks",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "season:museum_case",
+    "count": 1
+  }
+}

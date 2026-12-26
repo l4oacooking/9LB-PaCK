@@ -1,0 +1,11 @@
+allprojects { afterEvaluate { p ->
+	// Groovebox too, so concerts have their real stage.
+	p.dependencies.add('modLocalRuntime', p.files("${p.projectDir}/../../share/By hand/groovebox.jar"))
+	p.tasks.register('printClient') {
+		dependsOn 'compileGametestJava', 'processGametestResources', 'classes', 'clientClasses', p.tasks.runClientGameTest.taskDependencies
+		doLast {
+			def r = p.tasks.runClientGameTest
+			new File(p.projectDir, 'run-client.json').text = groovy.json.JsonOutput.toJson([classpath: r.classpath.files*.path, jvm: r.allJvmArgs, args: r.args, main: r.mainClass.get(), dir: r.workingDir.path, java: r.javaLauncher.getOrNull()?.executablePath?.toString()])
+		}
+	}
+} }

@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,locked=true": {
+      "model": "season:block/museum_treasure_chest_locked"
+    },
+    "facing=north,locked=false": {
+      "model": "season:block/museum_treasure_chest"
+    },
+    "facing=east,locked=true": {
+      "model": "season:block/museum_treasure_chest_locked",
+      "y": 90
+    },
+    "facing=east,locked=false": {
+      "model": "season:block/museum_treasure_chest",
+      "y": 90
+    },
+    "facing=south,locked=true": {
+      "model": "season:block/museum_treasure_chest_locked",
+      "y": 180
+    },
+    "facing=south,locked=false": {
+      "model": "season:block/museum_treasure_chest",
+      "y": 180
+    },
+    "facing=west,locked=true": {
+      "model": "season:block/museum_treasure_chest_locked",
+      "y": 270
+    },
+    "facing=west,locked=false": {
+      "model": "season:block/museum_treasure_chest",
+      "y": 270
+    }
+  }
+}

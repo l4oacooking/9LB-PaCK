@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "dev.season.client.contests.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GuiGraphicsAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

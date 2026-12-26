@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    "SWS",
+    "SCS"
+  ],
+  "key": {
+    "S": "minecraft:stick",
+    "W": "#minecraft:wool",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "season:museum_frame",
+    "count": 2
+  }
+}

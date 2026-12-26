@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:slime_ball",
+    "minecraft:yellow_dye",
+    "minecraft:orange_dye"
+  ],
+  "result": {
+    "id": "season:rubber_duck",
+    "count": 2
+  }
+}

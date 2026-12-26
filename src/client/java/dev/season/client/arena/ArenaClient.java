@@ -1,0 +1,71 @@
+package dev.season.client.arena;
+
+import dev.season.Season;
+import dev.season.arena.Talk;
+import dev.season.client.ClientNet;
+import dev.season.client.phone.PhoneApps;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Util;
+
+public final class ArenaClient implements ClientModInitializer {
+	/** Ticks the player has been standing still with free hands. */
+	private static int calm;
+	/** The window opens by itself only once for each tournament. */
+	private static boolean asked;
+
+	@Override public void onInitializeClient() {
+		PhoneApps.add("tournaments", "Tournaments", Season.id("textures/gui/app/tournaments.png"), 60, TournamentsScreen::new, () -> Live.call.stage() == Talk.Stage.ASK && Live.call.mine() == 0 ? 1 : 0);
+		ClientNet.on(Talk.State.TYPE, m -> { Live.state = m; changed(); });
+		ClientNet.on(Talk.Call.TYPE, m -> {
+			boolean fresh = m.stage() == Talk.Stage.ASK && Live.call.stage() != Talk.Stage.ASK;
+			Live.call = m;
+			Live.callAt = Util.getMillis();
+			if (fresh) asked = false;
+			changed();
+		});
+		ClientNet.on(Talk.Inside.TYPE, m -> {
+			if (m.role() == Talk.Role.NONE) { Live.board = java.util.List.of(); Live.point = Talk.Point.NONE; Live.title = null; }
+			Live.inside = m;
+			Live.insideAt = Util.getMillis();
+			changed();
+		});
+		ClientNet.on(Talk.Board.TYPE, m -> Live.board = m.lines());
+		ClientNet.on(Talk.Point.TYPE, m -> Live.point = m);
+		ClientNet.on(Talk.Title.TYPE, m -> { Live.title = m; Live.titleAt = Util.getMillis(); });
+		ClientNet.on(Talk.Answer.TYPE, m -> { if (Minecraft.getInstance().screen instanceof TournamentsScreen s) s.answer(m.why()); });
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(Live::reset));
+		// Below the notifications that slide in at the top.
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, Season.id("arena"), (g, delta) -> Hud.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+		ClientTickEvents.END_CLIENT_TICK.register(ArenaClient::tick);
+		ClientPreAttackCallback.EVENT.register((mc, player, clicks) -> {
+			if (Live.inside.role() != Talk.Role.WATCHES || !player.isSpectator()) return false;
+			if (clicks > 0) Hud.next();
+			return true;
+		});
+	}
+
+	/** True for the player at this PC during the countdown. */
+	public static boolean waits(net.minecraft.world.entity.player.Player p) { return Live.frozen() && p == Minecraft.getInstance().player; }
+
+	private static void changed() {
+		if (Minecraft.getInstance().screen instanceof TournamentsScreen s) s.changed();
+		if (Minecraft.getInstance().screen instanceof JoinScreen s) s.changed();
+	}
+
+	private static void tick(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (p == null) { calm = 0; return; }
+		if (Live.call.stage() != Talk.Stage.ASK || Live.call.mine() != 0 || asked) return;
+		// Never in the middle of a fight, a jump or a menu. Until then the card at the side shows it.
+		boolean free = mc.screen == null && p.onGround() && p.hurtTime == 0 && !p.isUsingItem() && !p.swinging && p.getDeltaMovement().horizontalDistanceSqr() < 1e-3;
+		calm = free ? calm + 1 : 0;
+		if (calm >= 15) { asked = true; mc.setScreen(new JoinScreen()); }
+	}
+}

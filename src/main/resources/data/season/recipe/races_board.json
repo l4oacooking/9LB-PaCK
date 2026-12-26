@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PCP",
+    "PBP",
+    "S S"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "C": "minecraft:copper_ingot",
+    "B": "minecraft:black_dye",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "season:races_board",
+    "count": 1
+  }
+}

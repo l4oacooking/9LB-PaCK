@@ -1,0 +1,20 @@
+9LB PaCK by L4oa - the server
+
+1. Install Java 21 on the server.
+2. Copy this whole folder there and run start.bat once. It stops by itself.
+3. Read Minecraft's rules (the link is in eula.txt). If you agree, write
+   eula=true into that file.
+4. Run start.bat again.
+
+FOR FRIENDS OUTSIDE YOUR HOME
+Two ports have to be open at the server: 25565 (TCP) for the game and
+24454 (UDP) for the voice chat. On a rented server that is in its settings.
+
+GROOVEBOX
+Videos and songs are fetched by the server, so the two helper programs
+Groovebox uses (yt-dlp and ffmpeg) have to be there, too.
+
+IF SOMETHING BREAKS
+All money, shops and jobs are copied every hour of play and at every start
+to world/data/season_backup. A broken file is replaced by the newest copy
+by itself.

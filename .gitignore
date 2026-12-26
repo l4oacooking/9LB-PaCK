@@ -1,0 +1,12 @@
+.gradle/
+build/
+run/
+logs/
+*.class
+.idea/
+# The finished packs: they are on the release page.
+share/
+.check/
+# Stays on this PC: session notes, and the address of the private world.
+.cc-sessions/
+tools/pack/private.json

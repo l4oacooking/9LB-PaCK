@@ -1,0 +1,138 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "paper": "season:block/jobs_poster",
+    "nail": "season:block/jobs_nail",
+    "particle": "season:block/jobs_poster"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        0.5,
+        15.5
+      ],
+      "to": [
+        14,
+        15.5,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#paper",
+          "uv": [
+            2,
+            0.5,
+            14,
+            15.5
+          ]
+        },
+        "south": {
+          "texture": "#paper",
+          "uv": [
+            2,
+            0.5,
+            14,
+            15.5
+          ]
+        },
+        "east": {
+          "texture": "#paper",
+          "uv": [
+            2.5,
+            0.5,
+            3,
+            15.5
+          ]
+        },
+        "west": {
+          "texture": "#paper",
+          "uv": [
+            13,
+            0.5,
+            13.5,
+            15.5
+          ]
+        },
+        "up": {
+          "texture": "#paper",
+          "uv": [
+            2,
+            1.5,
+            14,
+            2
+          ]
+        },
+        "down": {
+          "texture": "#paper",
+          "uv": [
+            2,
+            14,
+            14,
+            14.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        7.5,
+        14.2,
+        15
+      ],
+      "to": [
+        8.5,
+        15.2,
+        15.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#nail",
+          "uv": [
+            2,
+            2,
+            3,
+            3
+          ]
+        },
+        "east": {
+          "texture": "#nail",
+          "uv": [
+            6,
+            2,
+            6.5,
+            3
+          ]
+        },
+        "west": {
+          "texture": "#nail",
+          "uv": [
+            6,
+            2,
+            6.5,
+            3
+          ]
+        },
+        "up": {
+          "texture": "#nail",
+          "uv": [
+            2,
+            2,
+            3,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#nail",
+          "uv": [
+            2,
+            9,
+            3,
+            9.5
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "PPP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "C": [
+      "minecraft:copper_ingot",
+      "minecraft:cobblestone",
+      "minecraft:cobbled_deepslate",
+      "minecraft:blackstone",
+      "minecraft:stone"
+    ]
+  },
+  "result": {
+    "id": "season:bank_counter",
+    "count": 1
+  }
+}

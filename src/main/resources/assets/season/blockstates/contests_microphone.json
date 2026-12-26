@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "season:block/contests_microphone"
+    },
+    "facing=east": {
+      "model": "season:block/contests_microphone",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "season:block/contests_microphone",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "season:block/contests_microphone",
+      "y": 270
+    }
+  }
+}

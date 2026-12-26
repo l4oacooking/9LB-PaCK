@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,wall=true": {
+      "model": "season:block/jobs_trophy_wall"
+    },
+    "facing=north,wall=false": {
+      "model": "season:block/jobs_trophy_floor"
+    },
+    "facing=east,wall=true": {
+      "model": "season:block/jobs_trophy_wall",
+      "y": 90
+    },
+    "facing=east,wall=false": {
+      "model": "season:block/jobs_trophy_floor",
+      "y": 90
+    },
+    "facing=south,wall=true": {
+      "model": "season:block/jobs_trophy_wall",
+      "y": 180
+    },
+    "facing=south,wall=false": {
+      "model": "season:block/jobs_trophy_floor",
+      "y": 180
+    },
+    "facing=west,wall=true": {
+      "model": "season:block/jobs_trophy_wall",
+      "y": 270
+    },
+    "facing=west,wall=false": {
+      "model": "season:block/jobs_trophy_floor",
+      "y": 270
+    }
+  }
+}

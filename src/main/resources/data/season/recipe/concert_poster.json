@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "DND",
+    "PPP"
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "D": "#c:dyes",
+    "N": "minecraft:gold_nugget"
+  },
+  "result": {
+    "id": "season:concert_poster",
+    "count": 2
+  }
+}

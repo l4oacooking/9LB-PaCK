@@ -1,0 +1,58 @@
+{
+  "variants": {
+    "cracks=0,dark=false,floor=0": {
+      "model": "season:block/games_floor_marble_light_0"
+    },
+    "cracks=1,dark=false,floor=0": {
+      "model": "season:block/games_floor_marble_light_1"
+    },
+    "cracks=2,dark=false,floor=0": {
+      "model": "season:block/games_floor_marble_light_2"
+    },
+    "cracks=0,dark=true,floor=0": {
+      "model": "season:block/games_floor_marble_dark_0"
+    },
+    "cracks=1,dark=true,floor=0": {
+      "model": "season:block/games_floor_marble_dark_1"
+    },
+    "cracks=2,dark=true,floor=0": {
+      "model": "season:block/games_floor_marble_dark_2"
+    },
+    "cracks=0,dark=false,floor=1": {
+      "model": "season:block/games_floor_walnut_light_0"
+    },
+    "cracks=1,dark=false,floor=1": {
+      "model": "season:block/games_floor_walnut_light_1"
+    },
+    "cracks=2,dark=false,floor=1": {
+      "model": "season:block/games_floor_walnut_light_2"
+    },
+    "cracks=0,dark=true,floor=1": {
+      "model": "season:block/games_floor_walnut_dark_0"
+    },
+    "cracks=1,dark=true,floor=1": {
+      "model": "season:block/games_floor_walnut_dark_1"
+    },
+    "cracks=2,dark=true,floor=1": {
+      "model": "season:block/games_floor_walnut_dark_2"
+    },
+    "cracks=0,dark=false,floor=2": {
+      "model": "season:block/games_floor_slate_light_0"
+    },
+    "cracks=1,dark=false,floor=2": {
+      "model": "season:block/games_floor_slate_light_1"
+    },
+    "cracks=2,dark=false,floor=2": {
+      "model": "season:block/games_floor_slate_light_2"
+    },
+    "cracks=0,dark=true,floor=2": {
+      "model": "season:block/games_floor_slate_dark_0"
+    },
+    "cracks=1,dark=true,floor=2": {
+      "model": "season:block/games_floor_slate_dark_1"
+    },
+    "cracks=2,dark=true,floor=2": {
+      "model": "season:block/games_floor_slate_dark_2"
+    }
+  }
+}

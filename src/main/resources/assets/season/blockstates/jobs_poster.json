@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "season:block/jobs_poster"
+    },
+    "facing=east": {
+      "model": "season:block/jobs_poster",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "season:block/jobs_poster",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "season:block/jobs_poster",
+      "y": 270
+    }
+  }
+}

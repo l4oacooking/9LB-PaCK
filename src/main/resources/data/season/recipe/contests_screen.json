@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "DRD",
+    "SSS"
+  ],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "D": "minecraft:glowstone_dust",
+    "R": "minecraft:redstone",
+    "S": "#minecraft:wooden_slabs"
+  },
+  "result": {
+    "id": "season:contests_screen",
+    "count": 6
+  }
+}

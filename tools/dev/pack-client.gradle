@@ -1,0 +1,28 @@
+// Starts the game the way players have it: the real Fabric Loader, the finished jars and every mod of the pack, and lets LookAround look at it. -PpackOn=<host:port> joins that server instead of a world, see real-server.cjs.
+// usage: gradlew -I <this file> --no-configuration-cache packClient -PpackDir=<folder with mods, config, options.txt>
+def here = initscript.sourceFile.parentFile
+allprojects { afterEvaluate { p ->
+	def loom = { String name -> p.plugins.getPlugin('net.fabricmc.fabric-loom-remap').class.classLoader.loadClass(name) }
+	def dev = p.tasks.register('lookJar', Jar) { from p.sourceSets.gametest.output; archiveClassifier = 'look-dev'; destinationDirectory = p.layout.buildDirectory.dir('look') }
+	def jar = p.tasks.register('remapLookJar', loom('net.fabricmc.loom.task.RemapJarTask')) {
+		dependsOn dev
+		inputFile = dev.flatMap { it.archiveFile }
+		classpath.from(p.sourceSets.gametest.compileClasspath)
+		archiveClassifier = 'look'; destinationDirectory = p.layout.buildDirectory.dir('look')
+		addNestedDependencies = false
+	}
+	def helper = p.configurations.detachedConfiguration(p.dependencies.create(p.extensions.getByName('fabricApi').module('fabric-client-gametest-api-v1', p.property('fabric_api_version'))))
+	helper.transitive = false
+	p.tasks.register('packClient', loom('net.fabricmc.loom.task.prod.ClientProductionRunTask')) {
+		runDir = p.file(p.property('packDir'))
+		mods.from(jar, helper)
+		// Without this the game waits for a server in the same program.
+		if ((p.findProperty('packOn') ?: '').contains(':')) jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+		// Like Lunar, see like-lunar.cjs.
+		def lunar = ['node', new File(here, 'like-lunar.cjs').path].execute().text.trim().readLines()
+		def usual = javaLauncher.getOrNull(), exe = p.layout.projectDirectory.file(lunar[0])
+		javaLauncher.set([getMetadata: { usual?.metadata }, getExecutablePath: { exe }] as org.gradle.jvm.toolchain.JavaLauncher)
+		jvmArgs.add(lunar[1])
+		jvmArgs.addAll('-Dfabric.client.gametest', '-Xmx2G', '-Dseason.pack=' + (p.findProperty('packOn') ?: 'world'))
+	}
+} }
