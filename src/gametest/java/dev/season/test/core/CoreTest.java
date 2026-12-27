@@ -87,7 +87,12 @@ public class CoreTest {
 		Players.onFirstJoin(p -> { if (who[0] == null) { who[0] = p.getUUID(); there[0] = Players.online(p.level().getServer(), p.getUUID()) == p; } });
 		ServerPlayer p = t.makeMockServerPlayerInLevel();
 		t.assertTrue(p.getUUID().equals(who[0]) && there[0], Component.literal("in the list of players while the parts are told"));
-		t.assertTrue(p.getInventory().contains(new ItemStack(Season.PHONE)), Component.literal("has a phone"));
+		t.assertTrue(p.getInventory().isEmpty(), Component.literal("starts with empty pockets"));
+		// From a world in which the phone was still a thing to carry.
+		p.getInventory().setItem(4, new ItemStack(Season.PHONE));
+		p.getInventory().setItem(5, new ItemStack(Items.STONE, 3));
+		p.getInventory().tick();
+		t.assertTrue(p.getInventory().getItem(4).isEmpty() && p.getInventory().getItem(5).getCount() == 3, Component.literal("only the old phone leaves the pockets"));
 		p.level().getServer().getPlayerList().remove(p);
 		t.succeed();
 	}

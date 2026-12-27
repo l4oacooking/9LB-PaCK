@@ -21,13 +21,13 @@ public final class Talk {
 	/**
 	 * One kind of game for the app.
 	 * @param items ordinal of {@link Game.Items} @param field ordinal of {@link Game.Field} @param anywhere whoever starts it chooses between wild land and the copy of the town
-	 * @param bankIn ticks until the bank adds money again, 0 = it does
+	 * @param bankIn ticks until the bank adds money again, 0 = it does @param cost what whoever starts it pays
 	 */
-	public record Kind(String id, String title, String rules, ItemStack icon, int min, int minutes, int items, int field, boolean anywhere, long bankIn) {
+	public record Kind(String id, String title, String rules, ItemStack icon, int min, int minutes, int items, int field, boolean anywhere, long bankIn, long cost) {
 		static final StreamCodec<RegistryFriendlyByteBuf, Kind> CODEC = StreamCodec.of((b, k) -> {
 			b.writeUtf(k.id); b.writeUtf(k.title); b.writeUtf(k.rules); ItemStack.OPTIONAL_STREAM_CODEC.encode(b, k.icon);
-			b.writeVarInt(k.min); b.writeVarInt(k.minutes); b.writeVarInt(k.items); b.writeVarInt(k.field); b.writeBoolean(k.anywhere); b.writeVarLong(k.bankIn);
-		}, b -> new Kind(b.readUtf(), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readBoolean(), b.readVarLong()));
+			b.writeVarInt(k.min); b.writeVarInt(k.minutes); b.writeVarInt(k.items); b.writeVarInt(k.field); b.writeBoolean(k.anywhere); b.writeVarLong(k.bankIn); b.writeVarLong(k.cost);
+		}, b -> new Kind(b.readUtf(), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readBoolean(), b.readVarLong(), b.readVarLong()));
 	}
 
 	/** One tournament that is over. @param ago ticks */
@@ -56,16 +56,19 @@ public final class Talk {
 
 	/**
 	 * The tournament that is about to start or running, for everybody on the server.
-	 * @param left ticks until it starts, while people decide @param prize what there is to win so far @param mine 0 = not answered, 1 = joins, 2 = does not
+	 * @param starter nothing if it starts by itself @param cost what the starter has paid @param prize what there is to win so far, with the cost and the fees
+	 * @param left ticks until it starts, while people decide @param whole how many they had at first @param mine 0 = not answered, 1 = joins, 2 = does not
 	 */
-	public record Call(Stage stage, String title, String rules, ItemStack icon, String starter, boolean own, int field, long fee, long prize, int left, int percent, int min, List<UUID> in, int mine) implements CustomPacketPayload {
+	public record Call(Stage stage, String title, String rules, ItemStack icon, String starter, boolean own, int field, long fee, long cost, long prize, int left, int whole, int percent, int min, List<UUID> in, int mine) implements CustomPacketPayload {
 		public static final Type<Call> TYPE = Net.type("arena_call");
-		public static final Call NONE = new Call(Stage.NONE, "", "", ItemStack.EMPTY, "", false, 0, 0, 0, 0, 0, 0, List.of(), 0);
+		public static final Call NONE = new Call(Stage.NONE, "", "", ItemStack.EMPTY, "", false, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), 0);
 		static final StreamCodec<RegistryFriendlyByteBuf, Call> CODEC = StreamCodec.of((b, c) -> {
 			b.writeEnum(c.stage); b.writeUtf(c.title); b.writeUtf(c.rules); ItemStack.OPTIONAL_STREAM_CODEC.encode(b, c.icon); b.writeUtf(c.starter); b.writeBoolean(c.own); b.writeVarInt(c.field);
-			b.writeVarLong(c.fee); b.writeVarLong(c.prize); b.writeVarInt(c.left); b.writeVarInt(c.percent); b.writeVarInt(c.min); PEOPLE.encode(b, c.in); b.writeVarInt(c.mine);
+			b.writeVarLong(c.fee); b.writeVarLong(c.cost); b.writeVarLong(c.prize); b.writeVarInt(c.left); b.writeVarInt(c.whole); b.writeVarInt(c.percent); b.writeVarInt(c.min); PEOPLE.encode(b, c.in); b.writeVarInt(c.mine);
 		}, b -> new Call(b.readEnum(Stage.class), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readUtf(), b.readBoolean(), b.readVarInt(),
-			b.readVarLong(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), PEOPLE.decode(b), b.readVarInt()));
+			b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), PEOPLE.decode(b), b.readVarInt()));
+		/** People are deciding about a big game that starts by itself. */
+		public boolean byItself() { return stage == Stage.ASK && starter.isEmpty(); }
 		@Override public Type<Call> type() { return TYPE; }
 	}
 

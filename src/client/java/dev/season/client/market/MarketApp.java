@@ -20,7 +20,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.level.Level;
 
-/** The app "Market": everything that is for sale in the world, one's own stalls, and the licences. */
+/** The app "Market": everything that is for sale in the world, what one sells oneself, and the licences. */
 final class MarketApp extends MarketPage {
 	private enum Sort { NEAR("Near"), CHEAP("Cheap"), NAME("A to Z"); final String label; Sort(String l) { label = l; } }
 
@@ -41,7 +41,7 @@ final class MarketApp extends MarketPage {
 	@Override protected void build() {
 		stalls = null;
 		papers = null;
-		int top = cy + tabs(tab, i -> { keep(); tab = i; refresh(); }, "Goods", "My stalls", "Licences"), bottom = cy + ch;
+		int top = cy + tabs(tab, i -> { keep(); tab = i; refresh(); }, "Goods", "My shop", "Licences"), bottom = cy + ch;
 		if (tab == 0) {
 			Field f = field(cx, top, cw - 52, 16, "Search goods or friends", 40);
 			f.setValue(search);
@@ -70,7 +70,7 @@ final class MarketApp extends MarketPage {
 		if (tab == 1) {
 			list.removeIf(e -> !e.owner().equals(me));
 			list.sort(Comparator.comparingDouble(MarketApp::far));
-			stalls.empty = "You have no stall yet. Craft one from wool, sticks, a torch, planks and a chest, put it where friends pass by and right-click it to fill it.";
+			stalls.empty = "You sell nothing yet. Craft a shop item from an item frame and a gold nugget, put it on a block or a wall and right-click it.";
 		} else {
 			String q = search.strip().toLowerCase(Locale.ROOT);
 			list.removeIf(e -> e.kind().isEmpty() || !e.deal().set() || closed(e) || !(Goods.name(e.kind()) + " " + s.name(e.owner())).toLowerCase(Locale.ROOT).contains(q));
@@ -81,7 +81,7 @@ final class MarketApp extends MarketPage {
 			};
 			// What is sold out comes last, whatever the order.
 			list.sort(Comparator.<Stalls.Entry>comparingInt(e -> e.deal().packs(e.count()) > 0 ? 0 : 1).thenComparing(by));
-			stalls.empty = q.isEmpty() ? "Nobody sells anything yet. Build a market stall and be the first." : "Nobody sells \"" + search.strip() + "\" right now.";
+			stalls.empty = q.isEmpty() ? "Nobody sells anything yet. Craft a shop item and be the first." : "Nobody sells \"" + search.strip() + "\" right now.";
 		}
 		stalls.set(list);
 	}
@@ -128,7 +128,7 @@ final class MarketApp extends MarketPage {
 		int packs = e.deal().packs(e.count());
 		thing(g, e, x, y, w, e.deal().set() ? Money.text(e.price()) : "", Theme.TEXT);
 		Optional<Group> missing = missing(e);
-		String s = e.kind().isEmpty() ? "Empty" : missing.isPresent() ? "Closed, no licence" : !e.deal().set() ? "No price yet" : packs == 0 ? "Sold out" : MarketData.left(e.deal(), packs);
+		String s = e.kind().isEmpty() ? "Nothing in it" : missing.isPresent() ? "Closed, no licence" : !e.deal().set() ? "No price yet" : packs == 0 ? "Sold out" : MarketData.left(e.deal(), packs);
 		int sw = Theme.text(g, s, x + 26, y + 16, w - 32, missing.isPresent() || !e.deal().set() || packs == 0 ? Theme.AMBER : Theme.GREEN);
 		Theme.textRight(g, where(e.at(), true), x + w - 5, y + 16, w - 40 - sw, Theme.FAINT);
 	}
@@ -137,7 +137,7 @@ final class MarketApp extends MarketPage {
 		MarketData.slot(g, x + 5, y + 6);
 		if (!e.kind().isEmpty()) g.renderItem(e.kind(), x + 5, y + 6);
 		int r = Theme.textRight(g, right, x + w - 5, y + 5, 80, color);
-		Theme.text(g, e.kind().isEmpty() ? "Empty stall" : Goods.name(e.kind(), e.deal().set() ? e.amount() : 1), x + 26, y + 5, w - 36 - r, Theme.TEXT);
+		Theme.text(g, e.kind().isEmpty() ? "Empty" : Goods.name(e.kind(), e.deal().set() ? e.amount() : 1), x + 26, y + 5, w - 36 - r, Theme.TEXT);
 	}
 
 	private void paper(GuiGraphics g, Group group, int x, int y, int w, int h, boolean hot) {

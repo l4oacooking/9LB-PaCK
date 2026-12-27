@@ -28,6 +28,8 @@ process.on('exit', () => { if (place) fs.rmSync(place, { force: true }); });
 if (!after) enter();
 const walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const quote = s => '"' + s.replace(/\\/g, '/') + '"', made = [], libs = run.classpath.filter(f => !f.startsWith(from) && fs.existsSync(f));
+// The window and our page in Sodium's video settings need these to compile; a server never loads them.
+const all = JSON.parse(fs.readFileSync(path.join(root, '.check/classpath.json'), 'utf8')), onlyToCompile = [...all.main, ...all.client].filter(f => /^(sodium|lwjgl-glfw)-.*\.jar$/.test(path.basename(f)));
 const files = set => {
 	const from = (base, ok) => walk(path.join(base, set, 'java')).filter(f => f.endsWith('.java') && !/[\\/]test[\\/]show[\\/]/.test(f) && ok(whose(set, path.relative(path.join(base, set), f).replace(/\\/g, '/'))));
 	return !mixed ? from(path.join(root, 'src'), () => true) : [...from(path.join(root, 'src'), p => live.has(p)), ...from(good, p => !live.has(p))];
@@ -35,7 +37,7 @@ const files = set => {
 for (const set of ['main', 'client', 'gametest']) {
 	const to = path.join(snap, 'build/classes/java', set), res = path.join(snap, 'build/resources', set), list = path.join(snap, set + '.args');
 	fs.mkdirSync(to, { recursive: true }); fs.mkdirSync(res, { recursive: true });
-	fs.writeFileSync(list, ['--release 21 -encoding UTF-8 -proc:none -nowarn -Xmaxerrs 40', '-d ' + quote(to), '-cp ' + quote([...made, ...libs].join(';')), ...files(set).map(quote)].join('\n'));
+	fs.writeFileSync(list, ['--release 21 -encoding UTF-8 -proc:none -nowarn -Xmaxerrs 40', '-d ' + quote(to), '-cp ' + quote([...made, ...libs, ...onlyToCompile].join(';')), ...files(set).map(quote)].join('\n'));
 	const r = cp.spawnSync(path.join(path.dirname(run.java), 'javac.exe'), ['-J-Xmx700m', '-J-XX:+UseSerialGC', '@' + list], { encoding: 'utf8' });
 	if (r.status) { console.error(set + ' does not compile\n' + (r.stderr || r.error)); process.exit(1); }
 	made.push(to);

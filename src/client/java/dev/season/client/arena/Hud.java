@@ -2,6 +2,7 @@ package dev.season.client.arena;
 
 import dev.season.arena.Talk;
 import dev.season.client.ClientNet;
+import dev.season.client.arena.mixin.BossBars;
 import dev.season.client.ui.Theme;
 import dev.season.client.ui.TopEdge;
 import java.util.List;
@@ -34,6 +35,23 @@ final class Hud {
 		if (Live.frozen()) countdown(g); else title(g);
 	}
 
+	/** Minecraft draws a bar with its name every 19 pixels, from the very top, but not below a third of the screen. */
+	private static final int BAR = 19;
+	/** Room for the line that a race shows below its panel. */
+	private static final int LINE = 14;
+
+	/** Minecraft's own bars, one of which says that a big game starts by itself. They stay clear of what the mod shows at the top, and the other way round. */
+	static void bars(GuiGraphics g, Runnable draw) {
+		int n = Minecraft.getInstance().gui.getBossOverlay() instanceof BossBars b ? b.season$arena$all().size() : Live.call.byItself() ? 1 : 0;
+		if (n == 0) { draw.run(); return; }
+		int down = TopEdge.others() == 0 ? 0 : TopEdge.others() + LINE;
+		TopEdge.bars(down + Math.min(n * BAR, g.guiHeight() / 3 + BAR));
+		g.pose().pushMatrix();
+		g.pose().translate(0, down);
+		draw.run();
+		g.pose().popMatrix();
+	}
+
 	private static String phoneKey() { return KeyMapping.createNameSupplier("key.season.phone").get().getString(); }
 
 	// ---- before it starts
@@ -49,7 +67,7 @@ final class Hud {
 		g.renderItem(c.icon(), x + 5, y + 5);
 		Theme.text(g, c.title(), x + 25, y + 5, w - 30, Theme.TEXT);
 		Theme.text(g, c.mine() == 1 ? ask ? "You play, " + Live.clock(Live.callLeft()) : "Making the land" : "Phone (" + phoneKey() + "): join?", x + 25, y + 15, w - 30, c.mine() == 1 ? Theme.GREEN : Theme.AMBER);
-		Theme.bar(g, x + 5, y + h - 6, w - 10, 2, ask ? Live.callLeft() / 1200.0 : c.percent() / 100.0, ask && Live.callLeft() < 200 ? Theme.AMBER : Theme.BRASS);
+		Theme.bar(g, x + 5, y + h - 6, w - 10, 2, ask ? Live.callPart() : c.percent() / 100.0, ask && Live.callLeft() < 200 ? Theme.AMBER : Theme.BRASS);
 	}
 
 	// ---- while it runs

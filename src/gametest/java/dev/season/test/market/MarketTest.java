@@ -2,8 +2,10 @@ package dev.season.test.market;
 
 import dev.season.api.Away;
 import dev.season.api.Clock;
+import dev.season.api.Give;
 import dev.season.api.Money;
 import dev.season.market.Deal;
+import dev.season.market.DisplayBlock;
 import dev.season.market.Goods;
 import dev.season.market.Group;
 import dev.season.market.LicenceDesk;
@@ -39,12 +41,17 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -493,5 +500,176 @@ public class MarketTest {
 	private static void place(GameTestHelper t, ServerPlayer p, BlockPos at) {
 		BlockPos below = t.absolutePos(at.below());
 		p.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(p, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(below).add(0, .5, 0), Direction.UP, below, false)));
+	}
+
+	// ---- shop items ----
+
+	private static void put(GameTestHelper t, ServerPlayer p, BlockPos on, Direction side) {
+		BlockPos at = t.absolutePos(on);
+		p.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(p, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(at).relative(side, .5), side, at, false)));
+	}
+
+	/** The owner puts a shop item on a stone, fills it by hand and sets a price, as {@link #filled} does with a stall. */
+	private static StallEntity display(GameTestHelper t, ServerPlayer owner, int amount, long price, ItemStack... goods) {
+		t.setBlock(AT.below(), Blocks.STONE);
+		owner.getInventory().setItem(owner.getInventory().getSelectedSlot(), new ItemStack(Market.DISPLAY));
+		put(t, owner, AT.below(), Direction.UP);
+		t.assertTrue(t.getBlockState(AT).is(Market.DISPLAY), "the shop item stands there");
+		StallEntity be = (StallEntity) t.getLevel().getBlockEntity(t.absolutePos(AT));
+		t.assertTrue(be.display() && be.mine(owner), "it belongs to who placed it");
+		for (int i = 0; i < goods.length; i++) owner.getInventory().setItem(9 + i, goods[i]);
+		t.useBlock(AT, owner);
+		t.assertTrue(owner.containerMenu instanceof StallMenu, "the owner sees the stock");
+		for (int i = 0; i < goods.length; i++) owner.containerMenu.quickMoveStack(owner, StallEntity.SLOTS + i);
+		works(t, Stalls.price(owner, amount, price));
+		owner.closeContainer();
+		return be;
+	}
+
+	@GameTest public void aShopItemStandsOnTheFloorAndHangsAtWallAndCeiling(GameTestHelper t) {
+		ServerPlayer p = player(t, 0);
+		try {
+			p.getInventory().setItem(p.getInventory().getSelectedSlot(), new ItemStack(Market.DISPLAY, 5));
+			BlockPos stone = AT.above(2), floor = stone.above(), wall = stone.north(), ceiling = stone.below();
+			t.setBlock(stone, Blocks.STONE);
+			// Looks south and a bit west, so the thing looks back to the north and a bit east.
+			p.setYRot(45);
+			put(t, p, stone, Direction.UP);
+			put(t, p, stone, Direction.NORTH);
+			put(t, p, stone, Direction.DOWN);
+			t.assertValueEqual(t.getBlockState(floor), Market.DISPLAY.defaultBlockState().setValue(DisplayBlock.FACE, AttachFace.FLOOR).setValue(DisplayBlock.TURN, 10), "on the floor");
+			t.assertValueEqual(t.getBlockState(wall), Market.DISPLAY.defaultBlockState().setValue(DisplayBlock.FACE, AttachFace.WALL).setValue(DisplayBlock.TURN, 8), "at the wall");
+			t.assertValueEqual(t.getBlockState(ceiling), Market.DISPLAY.defaultBlockState().setValue(DisplayBlock.FACE, AttachFace.CEILING).setValue(DisplayBlock.TURN, 10), "under the ceiling");
+			for (BlockPos at : List.of(floor, wall, ceiling)) {
+				t.assertTrue(t.getLevel().getBlockEntity(t.absolutePos(at)) instanceof StallEntity be && be.mine(p), "it belongs to who placed it");
+				t.assertTrue(t.getBlockState(at).getCollisionShape(t.getLevel(), t.absolutePos(at)).isEmpty(), "one can walk through it");
+				p.gameMode.destroyBlock(t.absolutePos(at));
+				t.assertTrue(t.getBlockState(at).isAir(), "it is gone");
+			}
+			t.assertValueEqual(has(p.getInventory(), Market.DISPLAY.asItem()), 5, "shop items back in the pockets");
+			t.assertTrue(lying(t).isEmpty(), "nothing lies around");
+		} finally { leave(t, p); }
+		t.succeed();
+	}
+
+	@GameTest public void buyingAShopItemNeedsTheLicenceOfItsOwner(GameTestHelper t) {
+		ServerPlayer owner = player(t, 0), buyer = player(t, 1000);
+		try {
+			StallEntity be = display(t, owner, 1, 300, new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_SWORD));
+			BlockPos pos = be.getBlockPos();
+			t.assertValueEqual(be.missing(), Optional.of(Group.TOOLS), "the missing licence");
+			fails(t, Stalls.buy(buyer, pos, be.revision(), 1), "licence");
+			works(t, act(owner, Act.TAKE, Group.TOOLS, 0, null));
+			t.assertValueEqual(listed(t).orElseThrow().count(), 2, "swords in the app");
+			fails(t, Stalls.buy(owner, pos, be.revision(), 1), "own shop item");
+			t.useBlock(AT, buyer);
+			t.assertFalse(buyer.containerMenu instanceof StallMenu, "a customer sees the stock");
+			server(t).getPlayerList().remove(owner);
+			works(t, Stalls.buy(buyer, pos, be.revision(), 2));
+			fails(t, Stalls.buy(buyer, pos, be.revision(), 1), "Sold out");
+			t.assertValueEqual(has(buyer.getInventory(), Items.IRON_SWORD), 2, "swords bought");
+			t.assertValueEqual(money(t, buyer), 400L, "the buyer's money");
+			t.assertValueEqual(money(t, owner), 600L, "the owner's money");
+			t.assertTrue(be.kind().is(Items.IRON_SWORD) && be.count() == 0 && be.deal().set(), "it still shows what was there");
+			var tag = be.saveWithFullMetadata(t.getLevel().registryAccess());
+			StallEntity again = (StallEntity) BlockEntity.loadStatic(pos, be.getBlockState(), tag, t.getLevel().registryAccess());
+			t.assertTrue(again.display() && again.mine(owner) && again.deal().equals(new Deal(1, 300)) && again.kind().is(Items.IRON_SWORD), "it comes back from the disk as it was");
+		} finally { leave(t, owner, buyer); }
+		t.succeed();
+	}
+
+	@GameTest public void onlyTheOwnerTakesAShopItemAwayAndGetsEverythingOnce(GameTestHelper t) {
+		ServerPlayer owner = player(t, 0), thief = player(t, 0);
+		try {
+			StallEntity be = display(t, owner, 1, 10, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 7));
+			BlockPos pos = be.getBlockPos();
+			BlockState s = t.getLevel().getBlockState(pos);
+			t.assertValueEqual(s.getDestroyProgress(thief, t.getLevel(), pos), 0f, "how fast somebody else breaks it");
+			t.assertTrue(s.getDestroyProgress(owner, t.getLevel(), pos) > 0, "the owner can break it");
+			thief.gameMode.destroyBlock(pos);
+			t.assertTrue(t.getLevel().getBlockState(pos).is(Market.DISPLAY) && be.count() == 71, "a thief changes nothing");
+			t.useBlock(AT, owner);
+			AbstractContainerMenu open = owner.containerMenu;
+			owner.gameMode.destroyBlock(pos);
+			t.assertTrue(t.getLevel().getBlockState(pos).isAir() && be.stock().isEmpty(), "it is gone and empty");
+			t.assertFalse(open.stillValid(owner), "the menu of a shop item that is gone");
+			owner.closeContainer();
+			t.assertValueEqual(has(owner.getInventory(), Items.EMERALD), 71, "emeralds back");
+			t.assertValueEqual(has(owner.getInventory(), Market.DISPLAY.asItem()), 1, "the shop item itself");
+			t.assertTrue(lying(t).isEmpty(), "nothing lies around");
+			t.assertTrue(listed(t).isEmpty(), "gone from the app");
+
+			// With full pockets it waits for the owner, and so it does when something else removes the block while they are away.
+			owner.getInventory().clearContent();
+			be = display(t, owner, 1, 10, new ItemStack(Items.EMERALD, 64), new ItemStack(Items.EMERALD, 7));
+			for (int i = 0; i < 36; i++) owner.getInventory().setItem(i, new ItemStack(Items.STICK, 64));
+			owner.gameMode.destroyBlock(pos);
+			t.assertValueEqual(Give.waiting(server(t), owner.getUUID()), 72, "things that wait");
+			t.assertTrue(lying(t).isEmpty(), "nothing lies around when the pockets are full");
+			display(t, thief, 1, 10, new ItemStack(Items.EMERALD, 9));
+			server(t).getPlayerList().remove(thief);
+			t.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+			t.assertValueEqual(Give.waiting(server(t), thief.getUUID()), 9, "emeralds that wait for somebody who is away");
+			t.assertTrue(lying(t).isEmpty(), "nothing lies around when the owner is away");
+		} finally { leave(t, owner, thief); }
+		t.succeed();
+	}
+
+	@GameTest(maxTicks = 200) public void nothingButItsOwnerHarmsAShopItem(GameTestHelper t) {
+		ServerPlayer owner = player(t, 0);
+		StallEntity be;
+		BlockPos pos = t.absolutePos(AT);
+		List<BlockPos> inside = BlockPos.betweenClosedStream(AT.offset(-1, 0, -1), AT.offset(1, 0, 1)).map(BlockPos::immutable).filter(p -> !p.equals(AT)).toList();
+		try {
+			be = display(t, owner, 1, 10, new ItemStack(Items.COAL, 64));
+			// Out of the way of all that follows.
+			owner.setPos(owner.position().add(0, 30, 0));
+			t.setBlock(AT.north(), Blocks.OAK_PLANKS);
+			t.getLevel().explode(null, pos.getX() + .5, pos.getY() + 1.2, pos.getZ() - .4, 2, Level.ExplosionInteraction.TNT);
+			t.assertTrue(t.getBlockState(AT.north()).isAir(), "the explosion was a real one");
+			t.assertTrue(t.getBlockState(AT).is(Market.DISPLAY), "it stands after the explosion");
+			// A basin around it, a piston that pushes against it and one beside it that has nothing in its way.
+			for (BlockPos p : BlockPos.betweenClosed(AT.offset(-2, -1, -2), AT.offset(2, 0, 2))) if (!p.equals(AT) && !inside.contains(p)) t.setBlock(p, Blocks.STONE);
+			t.setBlock(AT.below(), Blocks.AIR);
+			t.assertTrue(t.getBlockState(AT).is(Market.DISPLAY), "it stays when the block below it is gone");
+			for (BlockPos p : List.of(AT.west(), AT.west().above(2))) {
+				t.setBlock(p, Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.EAST));
+				t.setBlock(p.west(), Blocks.REDSTONE_BLOCK);
+			}
+			t.setBlock(AT.east(), Blocks.WATER);
+		} catch (RuntimeException | Error e) { leave(t, owner); throw e; }
+		t.runAfterDelay(60, () -> {
+			try {
+				t.assertTrue(t.getBlockState(AT.west().above(2)).getValue(PistonBaseBlock.EXTENDED), "a piston with nothing in its way moves");
+				t.assertFalse(t.getBlockState(AT.west()).getValue(PistonBaseBlock.EXTENDED), "the piston beside the shop item cannot");
+				t.assertFalse(t.getBlockState(AT.north()).getFluidState().isEmpty(), "the water has come round it");
+				t.assertTrue(t.getBlockState(AT).is(Market.DISPLAY) && !t.getBlockState(AT).getValue(DisplayBlock.WET), "the water flows round it");
+				t.assertTrue(t.getLevel().getBlockEntity(pos) == be && be.count() == 64, "with everything in it");
+				Market.DISPLAY.placeLiquid(t.getLevel(), pos, t.getBlockState(AT), Fluids.WATER.getSource(false));
+				t.assertTrue(t.getBlockState(AT).getValue(DisplayBlock.WET) && t.getLevel().getBlockEntity(pos) == be && be.count() == 64, "a bucket of water does no harm either");
+				t.assertTrue(lying(t, Items.COAL) == 0 && lying(t, Market.DISPLAY.asItem()) == 0, "nothing fell out");
+				owner.gameMode.destroyBlock(pos);
+				t.assertValueEqual(has(owner.getInventory(), Items.COAL), 64, "coal back with the owner");
+			} finally {
+				for (BlockPos p : inside) t.setBlock(p, Blocks.AIR);
+				t.setBlock(AT, Blocks.AIR);
+				leave(t, owner);
+			}
+			t.succeed();
+		});
+	}
+
+	/** Two shop items out of an item frame and a gold nugget. The old stall has no recipe any more, but its item still builds one, see {@link #itNeedsTwoBlocksAndFacesTheCustomer}. */
+	@GameTest public void shopItemsAreCraftedAndStallsAreNot(GameTestHelper t) {
+		ItemStack made = craft(t, 2, 1, Items.ITEM_FRAME, Items.GOLD_NUGGET);
+		t.assertTrue(made.is(Market.DISPLAY.asItem()) && made.getCount() == 2, "two shop items, but: " + made);
+		Item w = Items.RED_WOOL, s = Items.STICK, p = Items.OAK_PLANKS;
+		t.assertTrue(craft(t, 3, 3, w, w, w, s, Items.TORCH, s, p, Items.CHEST, p).isEmpty(), "a stall can be crafted");
+		t.assertTrue(new ItemStack(Market.STALL).is(Market.STALL_ITEM), "the item of the old stall is still there");
+		t.succeed();
+	}
+	private static ItemStack craft(GameTestHelper t, int w, int h, Item... from) {
+		CraftingInput in = CraftingInput.of(w, h, java.util.Arrays.stream(from).map(ItemStack::new).toList());
+		return server(t).getRecipeManager().getRecipeFor(RecipeType.CRAFTING, in, t.getLevel()).map(r -> r.value().assemble(in, t.getLevel().registryAccess())).orElse(ItemStack.EMPTY);
 	}
 }

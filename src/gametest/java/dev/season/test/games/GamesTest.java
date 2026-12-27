@@ -86,6 +86,9 @@ public class GamesTest {
 			t.assertTrue(dev.season.arena.Games.get(id) != null, id + " is missing");
 			t.assertTrue(dev.season.arena.Games.get(id).rules().length() < 260, "the rules of " + id + " have to fit on the phone");
 			t.assertFalse(dev.season.arena.Games.get(id).icon().isEmpty(), id + " has no picture");
+			boolean big = id.equals("manhunt");
+			t.assertTrue(dev.season.arena.Games.get(id).cost() == (big ? 1000 : 0), "only the big ones cost something: " + id);
+			t.assertTrue(!big || dev.season.arena.Games.get(id).minPlayers() == 3, "a hunt needs three");
 		}
 		t.succeed();
 	}
@@ -111,6 +114,7 @@ public class GamesTest {
 			m.place(b, pit, 0);
 			m.ticks(1);
 			t.assertTrue(Set.of(c.getUUID()).equals(m.winners), "the last one wins: " + m.winners + ", " + m.nobody);
+			for (ServerPlayer p : List.of(a, b, c)) t.assertTrue(m.boards.get(p.getUUID()).contains("Standing: 1"), "everybody's board counts to the end: " + m.boards.get(p.getUUID()));
 		});
 	}
 

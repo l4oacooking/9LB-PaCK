@@ -14,7 +14,7 @@ public final class Wages {
 	private static final double LOVED = 0.9;
 	/** Longer than this nobody stays away from home. */
 	public static final long LONGEST = 10 * 24_000;
-	/** Walking there and back. */
+	/** Getting ready and tidying up. */
 	private static final long WALK = 60 * 20;
 
 	/** @param ask where the haggling starts @param least below this it is never done */

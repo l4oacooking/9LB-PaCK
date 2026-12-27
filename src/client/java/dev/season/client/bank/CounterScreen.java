@@ -194,7 +194,7 @@ final class CounterScreen extends PanelScreen {
 		int ty = y + 3 + Math.min(2, name.size()) * 10;
 		if (l.why() != Why.BUYS) {
 			Theme.text(g, "For a shop", tx, ty, tw, Theme.AMBER);
-			Theme.paragraph(g, l.why() == Why.CRAFTED ? "The bank only buys raw things: ores, logs, crops, stone, what mobs drop. Sell this in a shop: put up a stall and set your own price." : "This one has a name or magic on it. It is worth more to a friend: sell it in a shop.", x, y + 48, w, Theme.DIM);
+			Theme.paragraph(g, l.why() == Why.CRAFTED ? "The bank only buys raw things: ores, logs, crops, stone, what mobs drop. Sell this in a shop: put up a shop item and set your own price." : "This one has a name or magic on it. It is worth more to a friend: sell it in a shop.", x, y + 48, w, Theme.DIM);
 			return;
 		}
 		double part = part(l);

@@ -1,12 +1,16 @@
 package dev.season.test.workers;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.season.api.Away;
 import dev.season.api.Clock;
+import dev.season.api.Give;
 import dev.season.api.Homes;
 import dev.season.api.Money;
 import dev.season.workers.Box;
 import dev.season.workers.Crew;
 import dev.season.workers.Glows;
 import dev.season.workers.Goods;
+import dev.season.workers.Guest;
 import dev.season.workers.Haggle;
 import dev.season.workers.Job;
 import dev.season.workers.MarkingStick;
@@ -22,8 +26,13 @@ import dev.season.workers.Trade;
 import dev.season.workers.Worker;
 import dev.season.workers.Workers;
 import java.io.IOException;
+import java.util.WeakHashMap;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -35,6 +44,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -45,27 +55,39 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Workers on a real server: digging, fetching, paying. The body walks on its own, so the tests wait for the end of the work and not for a number of ticks. */
+/** Workers on a real server: living in the village, digging, getting goods, paying. The body walks on its own, so the tests wait for the end of the work and not for a number of ticks. */
 public class WorkersTest {
 	private static MinecraftServer server(GameTestHelper t) { return t.getLevel().getServer(); }
 
+	/** What a test looks at every tick. Minecraft's own list breaks when something is added to it while it runs, so it gets one entry, made at the start of the test. */
+	private static final Map<GameTestHelper, List<Runnable>> EACH = new WeakHashMap<>();
+	private static List<Runnable> ticker(GameTestHelper t) {
+		return EACH.computeIfAbsent(t, k -> { List<Runnable> all = new ArrayList<>(); t.onEachTick(() -> List.copyOf(all).forEach(Runnable::run)); return all; });
+	}
+	private static void each(GameTestHelper t, Runnable what) { ticker(t).add(what); }
+	private static void later(GameTestHelper t, int ticks, Runnable what) { int[] n = { ticks }; each(t, () -> { if (--n[0] == 0) what.run(); }); }
+
 	/** A block of ground four high with room above it. */
-	private static void ground(GameTestHelper t, Block of) { for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) for (int y = 0; y < 8; y++) t.setBlock(new BlockPos(x, y, z), y < 4 ? of : Blocks.AIR); }
+	private static void ground(GameTestHelper t, Block of) { ticker(t); for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) for (int y = 0; y < 8; y++) t.setBlock(new BlockPos(x, y, z), y < 4 ? of : Blocks.AIR); }
 
 	private static Box box(GameTestHelper t, BlockPos a, BlockPos b) { BlockPos p = t.absolutePos(a), q = t.absolutePos(b); return Box.of(p.getX(), p.getY(), p.getZ(), q.getX(), q.getY(), q.getZ()); }
 
 	/** A player who stands on the ground, and without whom the workers have nothing to do. */
 	private static ServerPlayer player(GameTestHelper t, BlockPos at) {
+		ticker(t);
 		ServerPlayer p = t.makeMockServerPlayerInLevel();
 		p.setPos(Vec3.atBottomCenterOf(t.absolutePos(at)));
 		p.getInventory().clearContent();
@@ -101,13 +123,13 @@ public class WorkersTest {
 	/** Runs {@code then} once, as soon as the worker is there and has settled for a moment. */
 	private static void whenThere(GameTestHelper t, Person w, java.util.function.Consumer<Worker> then) {
 		boolean[] done = { false };
-		t.onEachTick(() -> { Worker b = Crew.body(w.id()); if (!done[0] && b != null && b.tickCount > 4) { done[0] = true; then.accept(b); } });
+		each(t, () -> { Worker b = Crew.body(w.id()); if (!done[0] && b != null && b.tickCount > 4) { done[0] = true; then.accept(b); } });
 	}
 
 	/** Runs {@code then} once the job is over, and fails if that never happens. */
 	private static void whenDone(GameTestHelper t, Person w, Runnable then) {
 		boolean[] done = { false };
-		t.onEachTick(() -> { if (!done[0] && now(t, w).job().isEmpty()) { done[0] = true; then.run(); } });
+		each(t, () -> { if (!done[0] && now(t, w).job().isEmpty()) { done[0] = true; then.run(); } });
 	}
 
 	@GameTest(maxTicks = 3000) public void digsTheBoxIntoTheChestAndLeavesWhatItMust(GameTestHelper t) {
@@ -210,7 +232,7 @@ public class WorkersTest {
 		Crew.save(server(t), w.with(digging(t, p, box(at.offset(4, 2, 4), at.offset(5, 3, 5)), Optional.of(chest), 100)));
 		long[] since = { 0 };
 		int[] step = { 0, 0 };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			Job job = now(t, w).job().orElse(null);
 			if (step[0] == 0 && job != null && job.dig().get().dug() > 0) {
 				step[0] = 1;
@@ -261,7 +283,7 @@ public class WorkersTest {
 		Person w = worker(t, Trade.MINER);
 		Crew.save(server(t), w.with(digging(t, p, box(t, new BlockPos(3, 1, 3), new BlockPos(4, 3, 4)), chest, 100)));
 		int[] gone = { 0 };
-		t.onEachTick(() -> { Job j = now(t, w) == null ? null : now(t, w).job().orElse(null); Worker b = Crew.body(w.id()); if (j != null && b != null && gone[0] < 2 && j.dig().get().dug() >= 3 + gone[0] * 4) { gone[0]++; b.discard(); } });
+		each(t, () -> { Job j = now(t, w) == null ? null : now(t, w).job().orElse(null); Worker b = Crew.body(w.id()); if (j != null && b != null && gone[0] < 2 && j.dig().get().dug() >= 3 + gone[0] * 4) { gone[0]++; b.discard(); } });
 		whenDone(t, w, () -> {
 			t.assertTrue(gone[0] == 2, "the test took the body away twice");
 			t.assertTrue(count(chest(t, chest), Items.COBBLESTONE) == 12, "twelve blocks, twelve pieces: " + count(chest(t, chest), Items.COBBLESTONE));
@@ -276,7 +298,7 @@ public class WorkersTest {
 		Person w = worker(t, Trade.MINER);
 		Crew.save(server(t), w.with(digging(t, p, box(t, new BlockPos(3, 1, 3), new BlockPos(4, 3, 4)), (BlockPos) null, 120)));
 		boolean[] done = { false };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			Job job = done[0] ? null : now(t, w).job().orElse(null);
 			Worker body = Crew.body(w.id());
 			if (job == null || body == null || job.dig().get().dug() < 4) return;
@@ -308,10 +330,10 @@ public class WorkersTest {
 			t.assertTrue(job != null && job.customer().equals(p.getUUID()) && Money.balance(server(t), p.getUUID()) == before - job.paid(), "the first one pays");
 			t.assertTrue(Money.balance(server(t), q.getUUID()) == before, "the second one does not");
 			Talk.on(new Talk.Do(w.id(), Talk.What.STOP), q);
-			Talk.on(new Talk.Do(w.id(), Talk.What.TAKE), q);
 			t.assertTrue(now(t, w).job().equals(Optional.of(job)), "and has no say in it");
-			Talk.on(new Talk.Do(w.id(), Talk.What.TAKE), p);
-			t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 0, "nothing to take before they were away");
+			Talk.on(new Talk.Do(w.id(), Talk.What.STOP), p);
+			t.assertTrue(now(t, w).job().equals(Optional.of(job)), "only holes can be stopped");
+			t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 0 && Give.waiting(server(t), p.getUUID()) == 0, "nothing comes before its time");
 			server(t).getPlayerList().remove(q);
 			home(t, p, w);
 			t.succeed();
@@ -377,22 +399,20 @@ public class WorkersTest {
 		});
 	}
 
-	/** They wait with a full sack; the customer marks a chest with the stick, and they bring it there. */
-	@GameTest(maxTicks = 2000) public void whoWaitsBringsItToANewChest(GameTestHelper t) {
+	/** The customer marks a chest with the stick while the digging goes on, and everything goes there. */
+	@GameTest(maxTicks = 3000) public void aNewChestIsUsedForARunningHole(GameTestHelper t) {
 		ground(t, Blocks.STONE);
-		BlockPos chest = new BlockPos(5, 4, 5);
+		BlockPos chest = new BlockPos(1, 4, 6);
 		t.setBlock(chest, Blocks.CHEST);
 		ServerPlayer p = player(t, new BlockPos(6, 4, 1));
 		Person w = worker(t, Trade.SHEPHERD);
-		Crew.save(server(t), w.with(new Job(p.getUUID(), 300, Pace.NORMAL, t.getLevel().dimension(), t.absolutePos(new BlockPos(2, 4, 2)), Optional.empty(), Optional.empty(),
-			Optional.of(new Job.Errand("white_wool", 70, 0, 1, true, Clock.now(server(t)) + 1, true)), List.of(new ItemStack(Items.WHITE_WOOL, 64), new ItemStack(Items.WHITE_WOOL, 6)))));
+		Crew.save(server(t), w.with(digging(t, p, box(t, new BlockPos(3, 2, 3), new BlockPos(4, 3, 4)), (BlockPos) null, 100)));
 		p.setItemInHand(InteractionHand.MAIN_HAND, MarkingStick.of(w));
 		BlockPos at = t.absolutePos(chest);
 		UseBlockCallback.EVENT.invoker().interact(p, t.getLevel(), InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
 		t.assertTrue(now(t, w).job().flatMap(Job::chest).equals(Optional.of(at)) && MarkingStick.plan(p.getMainHandItem()).chest().equals(Optional.of(at)), "the chest is marked, for this job too");
 		whenDone(t, w, () -> {
-			t.assertTrue(count(chest(t, chest), Items.WHITE_WOOL) == 70, "all of it, once: " + count(chest(t, chest), Items.WHITE_WOOL));
-			t.assertTrue(p.getInventory().countItem(Items.WHITE_WOOL) == 0 && lying(t, Items.WHITE_WOOL) == 0, "and nowhere else");
+			t.assertTrue(count(chest(t, chest), Items.COBBLESTONE) == 8 && lying(t, Items.COBBLESTONE) == 0, "all of it, once: " + count(chest(t, chest), Items.COBBLESTONE));
 			home(t, p, w);
 			t.succeed();
 		});
@@ -428,7 +448,7 @@ public class WorkersTest {
 		p.setItemInHand(InteractionHand.MAIN_HAND, stick);
 		Wish wish = new Wish(Kind.DIG, 0, 1, Pace.NORMAL, -1, -1);
 		int[] step = { 0, 0 };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			Worker body = Crew.body(w.id());
 			if (body == null || ++step[1] < 5) return;
 			if (step[0] == 0) { p.setPos(body.position().add(1, 0, 0)); Talk.open(p, body); Talk.on(new Talk.Ask(w.id(), wish), p); step[0] = 1; step[1] = 0; }
@@ -452,36 +472,240 @@ public class WorkersTest {
 		});
 	}
 
-	@GameTest(maxTicks = 3000) public void anOrderArrivesOnceAndTheRestWaits(GameTestHelper t) {
-		ground(t, Blocks.STONE);
-		BlockPos chest = new BlockPos(4, 4, 4);
-		t.setBlock(chest, Blocks.CHEST);
-		Container c = chest(t, chest);
-		// Room for one stack of three.
-		for (int i = 1; i < c.getContainerSize(); i++) c.setItem(i, new ItemStack(Items.DIRT, 64));
-		ServerPlayer p = player(t, new BlockPos(6, 4, 4));
-		Person w = worker(t, Trade.LUMBERJACK);
+	/** Goods that are ready after so many ticks. */
+	private static Job goods(GameTestHelper t, UUID customer, String item, int count, long ticks) {
 		long time = Clock.now(server(t));
-		Crew.save(server(t), w.with(new Job(p.getUUID(), 300, Pace.NORMAL, t.getLevel().dimension(), t.absolutePos(new BlockPos(4, 4, 5)), Optional.of(t.absolutePos(chest)), Optional.empty(),
-			Optional.of(new Job.Errand("oak_log", 192, time, time + 5, false, 0, false)), List.of())));
+		return new Job(customer, 300, Pace.NORMAL, t.getLevel().dimension(), t.absolutePos(new BlockPos(1, 4, 1)), Optional.empty(), Optional.empty(), Optional.of(new Job.Errand(item, count, time, time + ticks, false)), List.of());
+	}
+
+	private static double fromHome(GameTestHelper t, Worker b) { return b.position().distanceTo(Vec3.atBottomCenterOf(t.absolutePos(new BlockPos(1, 4, 1)))); }
+
+	/** Runs {@code then} once, as soon as the worker is there and has walked home. */
+	private static void whenHome(GameTestHelper t, Person w, java.util.function.Consumer<Worker> then) {
 		boolean[] done = { false };
-		t.onEachTick(() -> {
-			if (done[0]) return;
-			Job job = now(t, w).job().orElse(null);
-			if (job != null && job.errand().get().waiting() == 0) return;
-			done[0] = true;
-			t.assertTrue(job != null, "the rest is not forgotten");
-			int packed = job.pack().stream().mapToInt(ItemStack::getCount).sum();
-			t.assertTrue(count(c, Items.OAK_LOG) == 64 && packed == 128, "one stack in the chest, two on the back: " + count(c, Items.OAK_LOG) + " and " + packed);
-			Worker body = Crew.body(w.id());
+		each(t, () -> { Worker b = Crew.body(w.id()); if (!done[0] && b != null && b.tickCount > 4 && fromHome(t, b) < 3) { done[0] = true; then.accept(b); } });
+	}
+
+	/** Looks every tick for so long whether it is still the same body, never far from home, and then goes on. */
+	private static void stays(GameTestHelper t, Person w, Worker body, int ticks, Runnable then) {
+		int[] n = { 0 };
+		each(t, () -> {
+			if (n[0] < 0) return;
+			t.assertTrue(Crew.body(w.id()) == body && !body.isRemoved(), "they are still there after " + n[0] + " ticks");
+			t.assertTrue(fromHome(t, body) < 14, "and near their place: " + fromHome(t, body));
+			if (++n[0] > ticks) { n[0] = -1; then.run(); }
+		});
+	}
+
+	/** A talk, a goodbye, a blow, a refusal: nobody walks off and vanishes any more. */
+	@GameTest(maxTicks = 2400) public void afterATalkTheyAreStillThere(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.GARDENER);
+		Wish wish = new Wish(Kind.GOODS, 0, 10, Pace.NORMAL, -1, -1);
+		whenHome(t, w, body -> {
 			p.setPos(body.position().add(1, 0, 0));
 			Talk.open(p, body);
-			Talk.on(new Talk.Do(w.id(), Talk.What.TAKE), p);
-			Talk.on(new Talk.Do(w.id(), Talk.What.TAKE), p);
-			t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 128, "the player has the rest, once: " + p.getInventory().countItem(Items.OAK_LOG));
-			t.assertTrue(now(t, w).job().isEmpty(), "the order is finished");
+			Talk.on(new Talk.Do(w.id(), Talk.What.BYE), p);
+			stays(t, w, body, 300, () -> {
+				p.setPos(body.position().add(1, 0, 0));
+				Talk.open(p, body);
+				Talk.on(new Talk.Ask(w.id(), wish), p);
+				for (int i = 0; i < 20 && !now(t, w).refuses(p.getUUID(), Clock.now(server(t))); i++) Talk.on(new Talk.Push(w.id(), Haggle.Move.LESS, wish), p);
+				t.assertTrue(now(t, w).refuses(p.getUUID(), Clock.now(server(t))), "they have had enough");
+				body.hurtServer(t.getLevel(), t.getLevel().damageSources().playerAttack(p), 1);
+				stays(t, w, body, 500, () -> { home(t, p, w); t.succeed(); });
+			});
+		});
+	}
+
+	/** A deal over the menu: they stay in the village the whole time, and the goods come into the pockets once. */
+	@GameTest(maxTicks = 2400) public void afterADealTheyStayAndTheGoodsComeOnce(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.LUMBERJACK);
+		Money.earn(server(t), p.getUUID(), 50_000, Money.Source.GIFT, "test");
+		long before = Money.balance(server(t), p.getUUID());
+		Wish wish = new Wish(Kind.GOODS, 0, 3, Pace.NORMAL, -1, -1);
+		Item log = Rules.item(Goods.ALL.getFirst());
+		whenHome(t, w, body -> {
+			p.setPos(body.position().add(1, 0, 0));
+			Talk.open(p, body);
+			Talk.on(new Talk.Ask(w.id(), wish), p);
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), p);
+			Job job = now(t, w).job().orElseThrow();
+			Job.Errand e = job.errand().orElseThrow();
+			t.assertTrue(job.paid() > 0 && Money.balance(server(t), p.getUUID()) == before - job.paid(), "paid once");
+			t.assertTrue(e.count() == 192 && e.ready() > Clock.now(server(t)) + 500 && !e.back(), "it takes its time: " + (e.ready() - Clock.now(server(t))));
+			// The player goes about their business.
+			p.setPos(p.position().add(0, 30, 0));
+			p.setNoGravity(true);
+			stays(t, w, body, 400, () -> {
+				t.assertTrue(now(t, w).job().equals(Optional.of(job)) && p.getInventory().countItem(log) == 0, "not ready yet");
+				t.assertTrue(!body.loaded() && !body.getMainHandItem().isEmpty(), "no sack, but the tool in the hand");
+				long time = Clock.now(server(t));
+				Crew.save(server(t), now(t, w).with(new Job(p.getUUID(), job.paid(), job.pace(), job.dim(), job.meet(), job.chest(), Optional.empty(), Optional.of(new Job.Errand(e.item(), e.count(), e.since(), time + 5, false)), List.of())));
+				stays(t, w, body, 200, () -> {
+					t.assertTrue(p.getInventory().countItem(log) == 192 && Give.waiting(server(t), p.getUUID()) == 0, "three stacks, once: " + p.getInventory().countItem(log));
+					t.assertTrue(now(t, w).job().isEmpty() && now(t, w).customer(p.getUUID()).deals() == 1, "the order is finished");
+					home(t, p, w);
+					t.succeed();
+				});
+			});
+		});
+	}
+
+	/** Nothing is lost and nothing falls down: the rest waits until there is room. */
+	@GameTest(maxTicks = 600) public void withFullPocketsTheGoodsWait(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(6, 4, 4));
+		// In creative mode full pockets swallow everything.
+		p.setGameMode(GameType.SURVIVAL);
+		for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+		Person w = worker(t, Trade.LUMBERJACK);
+		Crew.save(server(t), w.with(goods(t, p.getUUID(), "oak_log", 192, 5)));
+		whenDone(t, w, () -> {
+			t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 0 && Give.waiting(server(t), p.getUUID()) == 192, "all of it waits: " + Give.waiting(server(t), p.getUUID()));
+			p.getInventory().setItem(4, ItemStack.EMPTY);
+			later(t, 45, () -> {
+				t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 64 && Give.waiting(server(t), p.getUUID()) == 128, "room for one stack: " + p.getInventory().countItem(Items.OAK_LOG) + " and " + Give.waiting(server(t), p.getUUID()));
+				p.getInventory().clearContent();
+				later(t, 45, () -> {
+					t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 128 && Give.waiting(server(t), p.getUUID()) == 0, "and now the rest, once: " + p.getInventory().countItem(Items.OAK_LOG));
+					t.assertTrue(lying(t, Items.OAK_LOG) == 0, "nothing lies around");
+					home(t, p, w);
+					t.succeed();
+				});
+			});
+		});
+	}
+
+	/** Far away from here and with nobody in the village: only the time counts. */
+	@GameTest(maxTicks = 600) public void theVillageNeedNotBeLoaded(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		BlockPos there = t.absolutePos(BlockPos.ZERO).offset(0, 0, -9000);
+		Person w = Crew.join(server(t), GlobalPos.of(t.getLevel().dimension(), there), Trade.MASON, t.getLevel().random);
+		Crew.save(server(t), w.with(goods(t, p.getUUID(), "stone", 64, 40)));
+		later(t, 20, () -> t.assertTrue(now(t, w).job().isPresent() && p.getInventory().countItem(Items.STONE) == 0, "not before the time"));
+		whenDone(t, w, () -> later(t, 30, () -> {
+			t.assertTrue(!t.getLevel().isLoaded(there) && Crew.body(w.id()) == null, "nobody is there");
+			t.assertTrue(p.getInventory().countItem(Items.STONE) == 64, "the stone is in the pockets: " + p.getInventory().countItem(Items.STONE));
 			home(t, p, w);
 			t.succeed();
+		}));
+	}
+
+	/** An errand exactly as worlds from before 2026-12-27 have it. */
+	private static Job old(GameTestHelper t, ServerPlayer p, String chest, String errand, String pack) {
+		String text = "{customer:\"" + p.getUUID() + "\",paid:300L,pace:\"NORMAL\",dim:\"minecraft:overworld\",meet:[I;0,64,0]," + chest + "errand:{" + errand + "}" + pack + "}";
+		try { return Job.CODEC.parse(t.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE), TagParser.parseCompoundFully(text)).getOrThrow(); } catch (CommandSyntaxException e) { throw new IllegalStateException(text, e); }
+	}
+
+	/** Saved in the middle of the old way of bringing things: on the way, back with a sack, waiting beside a full chest, waiting at home. Everybody gets exactly what was still owed, and the chest stays as it is. */
+	@GameTest(maxTicks = 900) public void oldErrandsOfEveryKindAreFinished(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		BlockPos chest = new BlockPos(5, 4, 5), at = t.absolutePos(chest);
+		t.setBlock(chest, Blocks.CHEST);
+		ServerPlayer p = player(t, new BlockPos(6, 4, 1));
+		long time = Clock.now(server(t));
+		String into = "chest:[I;" + at.getX() + "," + at.getY() + "," + at.getZ() + "],";
+		record Kind(String what, Item item, int count, Job job) {}
+		List<Kind> all = List.of(
+			new Kind("on the way, with a chest", Items.OAK_LOG, 192, old(t, p, into, "item:\"oak_log\",count:192,since:0L,ready:" + (time + 40) + "L", "")),
+			new Kind("on the way, to the player", Items.SAND, 70, old(t, p, "", "item:\"sand\",count:70,since:0L,ready:" + (time + 60) + "L,back:0b,waiting:0L,home:0b", "")),
+			new Kind("back with a sack", Items.WHITE_WOOL, 70, old(t, p, into, "item:\"white_wool\",count:70,since:0L,ready:1L,back:1b", ",pack:[{id:\"minecraft:white_wool\",count:64},{id:\"minecraft:white_wool\",count:6}]")),
+			new Kind("waiting beside a full chest with the rest", Items.WHEAT, 64, old(t, p, into, "item:\"wheat\",count:192,since:0L,ready:1L,back:1b,waiting:5L", ",pack:[{id:\"minecraft:wheat\",count:64}]")),
+			new Kind("waiting at home", Items.COBBLESTONE, 128, old(t, p, "", "item:\"cobblestone\",count:128,since:0L,ready:1L,back:1b,waiting:5L,home:1b", ",pack:[{id:\"minecraft:cobblestone\",count:64},{id:\"minecraft:cobblestone\",count:64}]")));
+		List<Person> people = all.stream().map(k -> { Person w = worker(t, Trade.SHEPHERD); Crew.save(server(t), w.with(k.job)); return w; }).toList();
+		int[] n = { 0 };
+		each(t, () -> {
+			if (n[0] < 0 || people.stream().anyMatch(w -> now(t, w).job().isPresent())) return;
+			// Long enough for a second time, if there was one.
+			if (++n[0] < 60) return;
+			n[0] = -1;
+			for (Kind k : all) t.assertTrue(p.getInventory().countItem(k.item) == k.count, k.what + ": " + p.getInventory().countItem(k.item) + " of " + k.count);
+			t.assertTrue(chest(t, chest).isEmpty() && Give.waiting(server(t), p.getUUID()) == 0, "nothing is anywhere else");
+			t.assertTrue(people.stream().allMatch(w -> now(t, w).customer(p.getUUID()).deals() == 1), "each deal counts once");
+			people.forEach(w -> Crew.remove(server(t), w.id()));
+			server(t).getPlayerList().remove(p);
+			t.succeed();
+		});
+	}
+
+	/** After a hole nearby they walk home, and after one far away they are there again too. */
+	@GameTest(maxTicks = 4000) public void afterAHoleTheyAreBackAtTheirPlace(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(6, 4, 6));
+		Person w = worker(t, Trade.MINER);
+		BlockPos at = far(t, 2);
+		int[] step = { 0 };
+		Worker[] last = { null };
+		whenHome(t, w, body -> { step[0] = 1; Crew.save(server(t), now(t, w).with(digging(t, p, box(t, new BlockPos(4, 3, 3), new BlockPos(5, 3, 4)), (BlockPos) null, 100))); });
+		each(t, () -> {
+			Worker b = Crew.body(w.id());
+			if (step[0] == 1 || step[0] == 3) { last[0] = b == null ? last[0] : b; if (now(t, w).job().isEmpty()) step[0]++; return; }
+			if (b == null || b.loaded() || fromHome(t, b) > 3) return;
+			if (step[0] == 2) {
+				t.assertTrue(b == last[0], "the hole was near, so it is still the same body");
+				step[0] = 3;
+				Crew.save(server(t), now(t, w).with(digging(t, p, box(at.offset(4, 3, 4), at.offset(5, 3, 5)), Optional.empty(), 100)));
+			} else if (step[0] == 4) {
+				step[0] = 5;
+				t.assertTrue(t.getLevel().getBlockState(at.offset(4, 3, 4)).isAir(), "the far hole is dug");
+				home(t, p, w);
+				t.succeed();
+			}
+		});
+	}
+
+	/** Whoever is put somewhere they cannot walk home from is at home again soon. */
+	@GameTest(maxTicks = 1500) public void nobodyGetsLost(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) t.setBlock(new BlockPos(3 + x, 18, 3 + z), Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(6, 4, 6));
+		Person w = worker(t, Trade.SHEPHERD);
+		whenHome(t, w, body -> {
+			Vec3 up = Vec3.atBottomCenterOf(t.absolutePos(new BlockPos(4, 19, 4)));
+			body.teleportTo(up.x, up.y, up.z);
+			boolean[] done = { false };
+			each(t, () -> {
+				if (done[0] || fromHome(t, body) > 3) return;
+				done[0] = true;
+				t.assertTrue(Crew.body(w.id()) == body, "still the same body");
+				for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) t.setBlock(new BlockPos(3 + x, 18, 3 + z), Blocks.AIR);
+				home(t, p, w);
+				t.succeed();
+			});
+		});
+	}
+
+	/** Pointing the stick into the sky is a talk from anywhere. They stay where they are, and without the stick it is over. */
+	@GameTest(maxTicks = 1200) public void theStickIsATalkFromAfar(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.LUMBERJACK);
+		Money.earn(server(t), p.getUUID(), 50_000, Money.Source.GIFT, "test");
+		Wish wish = new Wish(Kind.GOODS, 0, 1, Pace.NORMAL, -1, -1);
+		whenHome(t, w, body -> {
+			p.setPos(body.position().add(0, 40, 0));
+			p.setNoGravity(true);
+			p.setXRot(-90);
+			Talk.on(new Talk.Ask(w.id(), wish), p);
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), p);
+			t.assertTrue(now(t, w).job().isEmpty(), "too far to talk without the stick");
+			p.setItemInHand(InteractionHand.MAIN_HAND, MarkingStick.of(w));
+			p.getMainHandItem().use(t.getLevel(), p, InteractionHand.MAIN_HAND);
+			ItemStack stick = p.getMainHandItem().copy();
+			p.getInventory().clearContent();
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), p);
+			t.assertTrue(now(t, w).job().isEmpty(), "the stick is gone, so is the talk");
+			p.setItemInHand(InteractionHand.MAIN_HAND, stick);
+			p.getMainHandItem().use(t.getLevel(), p, InteractionHand.MAIN_HAND);
+			Talk.on(new Talk.Ask(w.id(), wish), p);
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), p);
+			t.assertTrue(now(t, w).job().filter(j -> j.errand().isPresent() && j.customer().equals(p.getUUID())).isPresent(), "a deal from afar");
+			stays(t, w, body, 200, () -> { home(t, p, w); t.succeed(); });
 		});
 	}
 
@@ -493,22 +717,27 @@ public class WorkersTest {
 		} catch (IOException e) { return null; }
 	}
 
-	/** The chest is on the disk a few seconds after it was filled. If the empty hands of the worker were not, they would bring everything again after a crash. */
-	@GameTest(maxTicks = 3000) public void aDeliveryIsWrittenAtOnce(GameTestHelper t) {
+	/** What waits for somebody, as it is on the disk. */
+	private static int waitingOnDisk(GameTestHelper t, UUID player) {
+		try { return NbtIo.readCompressed(server(t).getWorldPath(LevelResource.ROOT).resolve("data/season_waiting_items.dat"), NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data").getListOrEmpty(player.toString()).stream().mapToInt(x -> x.asCompound().orElseThrow().getIntOr("count", 1)).sum(); }
+		catch (IOException e) { return 0; }
+	}
+
+	/** The customer is not even online. The goods wait for them, and both files are written together: otherwise the goods would come twice after a crash, or not at all. */
+	@GameTest(maxTicks = 600) public void aDeliveryIsWrittenAtOnce(GameTestHelper t) {
 		ground(t, Blocks.STONE);
-		BlockPos chest = new BlockPos(4, 4, 4);
-		t.setBlock(chest, Blocks.CHEST);
 		ServerPlayer p = player(t, new BlockPos(6, 4, 4));
+		UUID away = UUID.randomUUID();
 		Person w = worker(t, Trade.LUMBERJACK);
-		Crew.save(server(t), w.with(new Job(p.getUUID(), 300, Pace.NORMAL, t.getLevel().dimension(), t.absolutePos(new BlockPos(4, 4, 5)), Optional.of(t.absolutePos(chest)), Optional.empty(),
-			Optional.of(new Job.Errand("oak_log", 192, 0, 1, true, 0, false)), List.of(new ItemStack(Items.OAK_LOG, 64), new ItemStack(Items.OAK_LOG, 64), new ItemStack(Items.OAK_LOG, 64)))));
+		Crew.save(server(t), w.with(goods(t, away, "oak_log", 192, 5)));
 		int[] waited = { 0 };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			if (waited[0] < 0 || now(t, w).job().isPresent()) return;
+			t.assertTrue(Give.waiting(server(t), away) == 192, "it waits, once: " + Give.waiting(server(t), away));
 			Person saved = onDisk(t, w);
-			if (saved == null || saved.job().isPresent()) { t.assertTrue(++waited[0] < 100, "after a crash they would still have the goods that are in the chest"); return; }
+			if (saved == null || saved.job().isPresent() || waitingOnDisk(t, away) != 192) { t.assertTrue(++waited[0] < 100, "after a crash something would be wrong: " + waitingOnDisk(t, away) + " wait on the disk"); return; }
 			waited[0] = -1;
-			t.assertTrue(count(chest(t, chest), Items.OAK_LOG) == 192, "in the chest: " + count(chest(t, chest), Items.OAK_LOG));
+			t.assertTrue(p.getInventory().countItem(Items.OAK_LOG) == 0, "nobody else gets it");
 			home(t, p, w);
 			t.succeed();
 		});
@@ -523,7 +752,7 @@ public class WorkersTest {
 		Survey s = Survey.count(t.getLevel(), box, p.getUUID());
 		Crew.save(server(t), w.with(new Job(p.getUUID(), 100, Pace.SLOW, t.getLevel().dimension(), p.blockPosition(), Optional.empty(), Optional.of(Job.Dig.start(box, s.effort(), s.blocks())), Optional.empty(), List.of())));
 		int[] waited = { 0 };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			if (waited[0] < 0) return;
 			Job job = now(t, w).job().orElse(null);
 			t.assertTrue(job != null, "the hole is too small for this test");
@@ -543,7 +772,7 @@ public class WorkersTest {
 		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
 		Person w = worker(t, Trade.SHEPHERD);
 		boolean[] done = { false };
-		t.onEachTick(() -> {
+		each(t, () -> {
 			Worker body = Crew.body(w.id());
 			if (done[0] || body == null || body.tickCount < 2) return;
 			done[0] = true;
@@ -585,9 +814,240 @@ public class WorkersTest {
 		t.succeed();
 	}
 
+	// ---- several in a village ----
+
+	/** Open land far from all other tests, 40 x 40, which stays awake until {@link #sleep}. Returns its lowest corner; one stands four blocks above it. */
+	private static BlockPos land(ServerLevel level, BlockPos corner, Block of) {
+		for (int x = corner.getX() >> 4; x <= corner.getX() + 39 >> 4; x++) for (int z = corner.getZ() >> 4; z <= corner.getZ() + 39 >> 4; z++) { level.setChunkForced(x, z, true); level.getChunk(x, z); }
+		for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 3; y < 8; y++) level.setBlock(corner.offset(x, y, z), (y > 3 ? Blocks.AIR : of).defaultBlockState(), Block.UPDATE_CLIENTS);
+		return corner;
+	}
+	private static void sleep(ServerLevel level, BlockPos corner) { for (int x = corner.getX() >> 4; x <= corner.getX() + 39 >> 4; x++) for (int z = corner.getZ() >> 4; z <= corner.getZ() + 39 >> 4; z++) level.setChunkForced(x, z, false); }
+
+	/** Who counts as somebody of the village around a place, also if they are away with a player. */
+	private static List<Person> around(GameTestHelper t, BlockPos middle) { return Crew.all(server(t)).values().stream().filter(p -> p.village().dimension() == Level.OVERWORLD && p.village().pos().closerThan(middle, 60)).toList(); }
+
+	/** The person of an old world stays as they are, with their job. The others come once, each with a place and a trade of their own; later only somebody for a place that has become free. */
+	@GameTest(maxTicks = 6000) public void anOldVillageIsFilledUpOnce(GameTestHelper t) {
+		ServerLevel level = t.getLevel();
+		BlockPos corner = land(level, t.absolutePos(BlockPos.ZERO).offset(0, 0, 3000 + 5 * 400), Blocks.GRASS_BLOCK), middle = corner.offset(20, 4, 20);
+		for (int i = 0; i < 40; i++) { level.setBlock(corner.offset(i, 3, 20), Blocks.DIRT_PATH.defaultBlockState(), Block.UPDATE_CLIENTS); level.setBlock(corner.offset(20, 3, i), Blocks.DIRT_PATH.defaultBlockState(), Block.UPDATE_CLIENTS); }
+		// What an earlier run may have left behind.
+		around(t, middle).forEach(x -> Crew.remove(server(t), x.id()));
+		ServerPlayer p = player(t, new BlockPos(4, 4, 4));
+		p.setPos(Vec3.atBottomCenterOf(middle));
+		Person joined = Crew.join(server(t), GlobalPos.of(level.dimension(), middle.offset(-9, 0, -9)), Trade.SHEPHERD, level.random), old = joined.with(goods(t, p.getUUID(), "stone", 64, 100_000));
+		Crew.save(server(t), old);
+		Crew.found("test " + UUID.randomUUID(), middle, 12, 24);
+		int[] n = { 0 };
+		each(t, () -> {
+			List<Person> all = around(t, middle);
+			if (n[0] < 0 || all.size() < (n[0] < 500 ? 4 : 5)) return;
+			n[0]++;
+			t.assertTrue(now(t, old).equals(old), "who was there is as before, and so is the job");
+			if (n[0] < 500) {
+				t.assertTrue(all.size() == 4, "a village with twelve houses has four people, not " + all.size());
+				if (n[0] > 1) return;
+				t.assertTrue(all.stream().map(Person::trade).distinct().count() == 4, "each does something else");
+				for (Person a : all) {
+					t.assertTrue(!level.getBlockState(a.home().pos().below()).isAir() && level.getBlockState(a.home().pos()).isAir(), "on firm ground: " + a.home().pos().toShortString());
+					for (Person b : all) t.assertTrue(a.id().equals(b.id()) || !a.home().pos().closerThan(b.home().pos(), 5), "not in one bunch");
+				}
+			} else if (n[0] == 500) {
+				// One of the new ones has been living with a player for some days.
+				Person moved = all.stream().filter(x -> !x.id().equals(old.id())).findFirst().orElseThrow();
+				Crew.save(server(t), with(moved, new Guest(p.getUUID(), moved.home(), true, moved.home(), Clock.now(server(t)) - 5 * Clock.DAY, 0)));
+			} else if (n[0] > 900) {
+				n[0] = -1;
+				t.assertTrue(all.size() == 5, "one new person for the free place, not " + (all.size() - 4));
+				all.forEach(x -> Crew.remove(server(t), x.id()));
+				sleep(level, corner);
+				server(t).getPlayerList().remove(p);
+				t.succeed();
+			}
+		});
+	}
+
+	// ---- with a player ----
+
+	/** Players who are in a tournament, as far as these tests are concerned. */
+	private static final Set<UUID> AWAY = new HashSet<>();
+	static { Away.when(p -> AWAY.contains(p.getUUID())); }
+
+	private static Person with(Person p, Guest g) { return new Person(p.id(), p.name(), p.trade(), p.patience(), p.lowest(), p.home(), p.customers(), p.job(), p.lostUntil(), Optional.ofNullable(g)); }
+	private static void tell(ServerPlayer p, Person w, Talk.What what) { Talk.on(new Talk.Do(w.id(), what), p); }
+	/** Nobody walks with the window open, and as long as it is open they stand still and listen. */
+	private static void takesAlong(ServerPlayer p, Person w) { tell(p, w, Talk.What.COME); tell(p, w, Talk.What.BYE); }
+	private static boolean follows(GameTestHelper t, Person w, ServerPlayer p) { return now(t, w).guest().filter(g -> g.host().equals(p.getUUID()) && !g.lives()).isPresent(); }
+
+	/** Come with me, stay here, go back. The new home is saved, and they are there again when the body was gone. */
+	@GameTest(maxTicks = 4000) public void theyFollowAndStayAndGoBack(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.MASON);
+		int[] step = { 0 };
+		whenHome(t, w, body -> {
+			p.setPos(body.position().add(1, 0, 0));
+			Talk.open(p, body);
+			tell(p, w, Talk.What.STAY);
+			t.assertTrue(now(t, w).equals(w), "nobody stays who did not come along");
+			takesAlong(p, w);
+			t.assertTrue(follows(t, w, p) && now(t, w).home().equals(w.home()), "on the way");
+			p.setPos(Vec3.atBottomCenterOf(t.absolutePos(new BlockPos(6, 4, 6))));
+			step[0] = 1;
+		});
+		GlobalPos[] house = { null };
+		each(t, () -> {
+			Worker b = Crew.body(w.id());
+			if (step[0] == 1 && b != null && b.distanceTo(p) < 4.5) {
+				Talk.open(p, b);
+				tell(p, w, Talk.What.STAY);
+				tell(p, w, Talk.What.BYE);
+				Person q = now(t, w);
+				house[0] = q.home();
+				t.assertTrue(q.guest().filter(Guest::lives).isPresent() && !house[0].equals(w.home()) && house[0].pos().closerToCenterThan(b.position(), 3), "lives here now: " + house[0].pos().toShortString());
+				t.assertTrue(q.village().equals(w.home()), "and knows the way back");
+				b.discard();
+				step[0] = 2;
+			} else if (step[0] == 2 && b != null && house[0].pos().closerToCenterThan(b.position(), 3)) {
+				t.assertTrue(now(t, w).home().equals(house[0]), "still at home here");
+				p.setPos(b.position().add(1, 0, 0));
+				Talk.open(p, b);
+				tell(p, w, Talk.What.BACK);
+				tell(p, w, Talk.What.BYE);
+				t.assertTrue(now(t, w).equals(w), "as before");
+				step[0] = 3;
+			} else if (step[0] == 3 && b != null && fromHome(t, b) < 2) {
+				step[0] = 4;
+				home(t, p, w);
+				t.succeed();
+			}
+		});
+	}
+
+	/** Others may hire them, but not send them around. */
+	@GameTest(maxTicks = 2400) public void onlyTheirPlayerMaySendThem(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3)), other = player(t, new BlockPos(4, 4, 3));
+		Person w = worker(t, Trade.LUMBERJACK);
+		Money.earn(server(t), other.getUUID(), 50_000, Money.Source.GIFT, "test");
+		Wish wish = new Wish(Kind.GOODS, 0, 1, Pace.NORMAL, -1, -1);
+		whenHome(t, w, body -> {
+			Talk.open(p, body);
+			tell(p, w, Talk.What.COME);
+			Talk.open(other, body);
+			for (Talk.What what : List.of(Talk.What.COME, Talk.What.STAY, Talk.What.BACK)) { tell(other, w, what); t.assertTrue(follows(t, w, p), what + " from somebody else changes nothing"); }
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), other);
+			t.assertTrue(now(t, w).job().isEmpty(), "on the way they are not for hire");
+			tell(p, w, Talk.What.STAY);
+			Person lives = now(t, w);
+			t.assertTrue(lives.guest().filter(Guest::lives).isPresent(), "stays");
+			for (Talk.What what : List.of(Talk.What.COME, Talk.What.STAY, Talk.What.BACK)) { tell(other, w, what); t.assertTrue(now(t, w).equals(lives), what + " still changes nothing"); }
+			Talk.on(new Talk.Ask(w.id(), wish), other);
+			Talk.on(new Talk.Deal(w.id(), wish, 50_000), other);
+			t.assertTrue(now(t, w).job().filter(j -> j.customer().equals(other.getUUID())).isPresent(), "but they work for everybody");
+			tell(p, w, Talk.What.BACK);
+			t.assertTrue(now(t, w).guest().isPresent(), "and what is paid is done first");
+			home(t, p, w);
+			server(t).getPlayerList().remove(other);
+			t.succeed();
+		});
+	}
+
+	@GameTest(maxTicks = 2400) public void threeHelpersAreEnough(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.GARDENER);
+		List<Person> three = java.util.stream.Stream.of(Trade.MINER, Trade.MASON, Trade.NAVVY).map(k -> worker(t, k)).toList();
+		for (Person q : three) Crew.save(server(t), with(q, new Guest(p.getUUID(), q.home(), true, q.home(), 0, 0)));
+		whenHome(t, w, body -> {
+			Talk.open(p, body);
+			tell(p, w, Talk.What.COME);
+			t.assertTrue(now(t, w).guest().isEmpty() && Crew.guests(server(t), p.getUUID(), w.id()) == Guest.MOST, "a fourth stays where they are");
+			Crew.save(server(t), three.getFirst());
+			tell(p, w, Talk.What.COME);
+			t.assertTrue(follows(t, w, p), "one was sent back, so there is room");
+			three.forEach(q -> Crew.remove(server(t), q.id()));
+			home(t, p, w);
+			t.succeed();
+		});
+	}
+
+	/** The player is gone on the way: they wait at a safe place, go on when the player is back, and after some days they go home. */
+	@GameTest(maxTicks = 5000) public void nobodyIsLostOnTheWay(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerPlayer p = player(t, new BlockPos(6, 4, 6)), other = player(t, new BlockPos(6, 4, 2));
+		Person w = worker(t, Trade.NAVVY);
+		int[] step = { -1, 0 };
+		whenHome(t, w, body -> { Talk.open(p, body); takesAlong(p, w); step[0] = 0; });
+		each(t, () -> {
+			Worker b = Crew.body(w.id());
+			Guest g = now(t, w).guest().orElse(null);
+			if (step[0] < 0) return;
+			if (step[0] < 4) t.assertTrue(g != null, "still with the player in step " + step[0]);
+			if (step[0] == 0 && b != null && b.distanceTo(p) < 5) { AWAY.add(p.getUUID()); step[0] = 1; }
+			else if (step[0] == 1 && g.alone() > 0 && ++step[1] > 200) {
+				t.assertTrue(b != null && g.last().pos().closerToCenterThan(b.position(), 14), "waits where the player left them");
+				b.discard();
+				step[0] = 2;
+			} else if (step[0] == 2 && b != null && b.onGround() && g.last().pos().closerToCenterThan(b.position(), 1.5)) { AWAY.remove(p.getUUID()); step[0] = 3; }
+			else if (step[0] == 3 && g.alone() == 0 && b != null && b.distanceTo(p) < 5) {
+				// Now the player leaves for good, and days go by.
+				server(t).getPlayerList().remove(p);
+				Crew.save(server(t), with(now(t, w), new Guest(g.host(), g.village(), false, g.last(), g.left(), Clock.now(server(t)) - 6 * Clock.DAY)));
+				step[0] = 4;
+			} else if (step[0] == 4 && g == null && b != null && fromHome(t, b) < 3) {
+				t.assertTrue(now(t, w).equals(w), "back in the village, as before");
+				step[0] = 5;
+				home(t, other, w);
+				t.succeed();
+			}
+		});
+	}
+
+	/** Into the Nether and out again far away: they come up from behind, always only one of them. */
+	@GameTest(maxTicks = 9000) public void throughAPortalAndFarAwayTheyCatchUp(GameTestHelper t) {
+		ground(t, Blocks.STONE);
+		ServerLevel level = t.getLevel(), nether = server(t).getLevel(Level.NETHER);
+		ServerPlayer p = player(t, new BlockPos(3, 4, 3));
+		Person w = worker(t, Trade.SHEPHERD);
+		// On top of the Nether, where nothing is in the way.
+		BlockPos there = new BlockPos(3200, 180, 3200), back = t.absolutePos(BlockPos.ZERO).offset(0, 0, 3000 + 6 * 400);
+		int[] step = { 0 };
+		whenHome(t, w, body -> {
+			Talk.open(p, body);
+			takesAlong(p, w);
+			land(nether, there, Blocks.STONE);
+			p.teleport(new TeleportTransition(nether, Vec3.atBottomCenterOf(there.offset(20, 4, 30)), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+			step[0] = 1;
+		});
+		each(t, () -> {
+			Worker b = Crew.body(w.id());
+			if (step[0] == 0 || step[0] == 3) return;
+			t.assertTrue(follows(t, w, p), "still with the player");
+			if (b == null || b.level() != p.level() || b.distanceTo(p) > 30) return;
+			List<Worker> all = ((ServerLevel) p.level()).getEntitiesOfClass(Worker.class, new AABB(p.blockPosition()).inflate(40), x -> x.getName().equals(b.getName()));
+			t.assertTrue(all.size() == 1, "there is one of them: " + all + " and " + b + " age " + b.tickCount + " removed " + b.isRemoved());
+			if (step[0] == 1) {
+				land(level, back, Blocks.STONE);
+				p.teleport(new TeleportTransition(level, Vec3.atBottomCenterOf(back.offset(20, 4, 30)), Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING));
+				step[0] = 2;
+				return;
+			}
+			step[0] = 3;
+			t.assertTrue(b.level() == level, "out of the Nether again");
+			sleep(nether, there);
+			sleep(level, back);
+			home(t, p, w);
+			t.succeed();
+		});
+	}
+
 	@GameTest public void aVillageGetsDifferentPeople(GameTestHelper t) {
-		ground(t, Blocks.DIRT_PATH);
-		List<Person> all = Crew.people(t.getLevel(), t.absolutePos(new BlockPos(4, 4, 4)), 3);
+		// Out of reach of the people of the other tests, who would count as neighbours.
+		BlockPos at = far(t, 3);
+		for (int x = 0; x < 12; x++) for (int z = 0; z < 12; z++) t.getLevel().setBlockAndUpdate(at.offset(x, 3, z), Blocks.DIRT_PATH.defaultBlockState());
+		List<Person> all = Crew.people(t.getLevel(), at.offset(6, 4, 6), 3);
 		t.assertTrue(!all.isEmpty() && all.size() <= 3, "people: " + all.size());
 		t.assertTrue(all.stream().map(Person::trade).distinct().count() == all.size() && all.stream().map(Person::name).distinct().count() == all.size(), "nobody twice");
 		all.forEach(p -> Crew.remove(server(t), p.id()));

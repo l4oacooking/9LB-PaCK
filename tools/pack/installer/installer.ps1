@@ -72,6 +72,77 @@ function Install-Mods($mods, $list, $aside) {
   , $names
 }
 
+# All at once with curl. An older Windows cannot do that and gets them one after the other.
+function Save-Files($folder, $files) {
+  $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+  if (Test-Path -LiteralPath $curl) {
+    $list = @('-Z', '-s', '-f', '-L', '--retry', '3')
+    foreach ($n in $files.Keys) { $list += '-o', (Join-Path $folder $n), $files[$n] }
+    & $curl @list
+    if ($LASTEXITCODE -eq 0) { return }
+  }
+  foreach ($n in $files.Keys) {
+    for ($try = 1; ; $try++) {
+      $web = New-Object Net.WebClient
+      $web.Headers.Add('User-Agent', 'modpack-installer')
+      try { $web.DownloadFile($files[$n], (Join-Path $folder $n)); break } catch { if ($try -ge 3) { throw "could not get $n, is the internet working?" }; Start-Sleep -Seconds 2 } finally { $web.Dispose() }
+    }
+  }
+}
+# Compared with the fingerprint its makers publish.
+function Test-File($folder, $file, $sums, $line) {
+  $text = @([IO.File]::ReadAllLines((Join-Path $folder $sums)) | Where-Object { $_ -match $line }) -join ' '
+  $sum = [regex]::Match($text, '[0-9A-Fa-f]{64}').Value
+  if (-not $sum -or (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $folder $file)).Hash -ne $sum) { throw "$file arrived damaged" }
+}
+function Expand-One($zipFile, $end, $to) {
+  $zip = [IO.Compression.ZipFile]::OpenRead($zipFile)
+  try {
+    $entry = $zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -like "*$end" } | Select-Object -First 1
+    if (-not $entry) { throw "$end is missing in the download" }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $to, $true)
+  } finally { $zip.Dispose() }
+}
+
+# Groovebox gets its songs and films with three programs, from the pages of those who make them. Without them a vinyl says "yt-dlp is missing". The game does not see copies installed elsewhere.
+function Install-Music($games) {
+  $games = @($games | Where-Object { $bin = Join-Path $_ 'groovebox\bin'; @('yt-dlp', 'ffmpeg' | Where-Object { -not (Test-Path -LiteralPath (Join-Path $bin "$_.exe")) }).Count -or -not (Test-Path (Join-Path $bin '*') -Include 'deno.exe', 'node.exe') })
+  if (-not $games.Count) { Write-Host '  The programs for music are there already.'; return }
+  $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+  $tmp = Join-Path $env:TEMP ('9lb-music-' + [guid]::NewGuid().ToString('N'))
+  $yt = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
+  $deno = 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip'
+  $ff = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials'
+  try {
+    [void][IO.Directory]::CreateDirectory($tmp)
+    Write-Host '  Getting the programs for music: yt-dlp, FFmpeg and Deno, about 105 MB.'
+    Write-Host '  This can take a few minutes, please leave this window open...'
+    Save-Files $tmp ([ordered]@{ 'yt-dlp.exe' = "$yt/yt-dlp.exe"; 'yt.txt' = "$yt/SHA2-256SUMS"; 'deno.zip' = $deno; 'deno.txt' = "$deno.sha256sum"; 'ffmpeg.7z' = "$ff.7z"; 'ffmpeg.txt' = "$ff.7z.sha256" })
+    Test-File $tmp 'yt-dlp.exe' 'yt.txt' '\syt-dlp\.exe$'
+    Test-File $tmp 'deno.zip' 'deno.txt' '[0-9A-Fa-f]{64}'
+    Test-File $tmp 'ffmpeg.7z' 'ffmpeg.txt' '[0-9A-Fa-f]{64}'
+    Expand-One (Join-Path $tmp 'deno.zip') 'deno.exe' (Join-Path $tmp 'deno.exe')
+    $film = Join-Path $tmp 'ffmpeg.exe'
+    if (-not $env:PACK_NO_7Z) { try { & $tar -xf (Join-Path $tmp 'ffmpeg.7z') -C $tmp --strip-components 2 '*/bin/ffmpeg.exe' 2>$null } catch { } }
+    if (-not (Test-Path -LiteralPath $film) -or (Get-Item -LiteralPath $film).Length -eq 0) {
+      # Windows 10 often cannot open this kind of archive. The same program as a zip is larger, but every Windows can.
+      Write-Host '  Getting FFmpeg in another form, about 100 MB more...'
+      Save-Files $tmp ([ordered]@{ 'ffmpeg.zip' = "$ff.zip"; 'ffmpeg-zip.txt' = "$ff.zip.sha256" })
+      Test-File $tmp 'ffmpeg.zip' 'ffmpeg-zip.txt' '[0-9A-Fa-f]{64}'
+      Expand-One (Join-Path $tmp 'ffmpeg.zip') '/bin/ffmpeg.exe' $film
+    }
+    foreach ($game in $games) {
+      $bin = Join-Path $game 'groovebox\bin'
+      [void][IO.Directory]::CreateDirectory($bin)
+      foreach ($f in 'yt-dlp.exe', 'ffmpeg.exe', 'deno.exe') { [IO.File]::Copy((Join-Path $tmp $f), (Join-Path $bin $f), $true) }
+    }
+    Write-Host '  The programs for music are in.' -ForegroundColor Green
+  } catch {
+    Write-Host "  The pack is in, but music will not play yet: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host '  Close Minecraft and run this file again, it only gets what is missing.' -ForegroundColor Yellow
+  } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 function Install-Lunar {
   Write-Host '  For Lunar Client.'
   Write-Host ''
@@ -83,9 +154,12 @@ function Install-Lunar {
   $aside = Join-Path $lunarHome '9lb-pack-moved-mods'
   if ($packs.Count) {
     foreach ($pack in $packs) { [void](Install-Mods (Join-Path $pack 'mods') $list $aside) }
+    Install-Music $packs
     Write-Done 'Open Lunar and go to Versions, then Modpacks.' 'Start "9LB PaCK by L4oa".'
   } else {
     [void](Install-Mods (Join-Path $profiles '1.21\mods\fabric-%MINECRAFT%') $list $aside)
+    # Without a pack of its own, Lunar plays in Minecraft's normal folder.
+    Install-Music @($mc)
     Write-Done 'Open Lunar and choose version %MINECRAFT%.' 'Set the addon to Fabric and press Launch.'
   }
 }
@@ -146,6 +220,7 @@ function Install-Normal {
     [IO.File]::Copy($file, "$file.before-9lbpack", $true)
     [IO.File]::WriteAllText($file, $text, $utf8)
   }
+  Install-Music @($game)
   Write-Done 'Open the Minecraft Launcher.' 'Choose "9LB PaCK" next to the Play button and press Play.'
 }
 

@@ -46,7 +46,7 @@ Use these instead of an own solution when you change such a place:
 Tabs, compact, few layers, records for data, comments in plain English that say why. Logic that can be tested without Minecraft goes into classes of its own without Minecraft imports. Lists and maps in `Store` are unchangeable and get replaced. Codecs: every field that could be added later is optional with a default.
 
 ## Things that go wrong
-- Main code cannot see client classes: use a static hook that the client entrypoint fills (`PhoneItem.open`).
+- Main code cannot see client classes: use a static hook that the client entrypoint fills (`StallBlock.open`).
 - A block with contents: `preRemoveSideEffects` drops them; `getUpdateTag` + `getUpdatePacket` + `sendBlockUpdated` for the client.
 - Everything a client sends is checked again on the server: distance (`Net.near`), owner, numbers below 0, too large or overflowing, text length, `Away.is(player)`, alive, not a spectator. Prices are always worked out on the server at the moment of the deal; if it changed for the worse since the player looked, ask again.
 - Money and goods in one step: check all, take, then give. `Money.spend` and `Money.pay` say false if it failed.

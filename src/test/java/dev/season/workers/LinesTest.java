@@ -26,6 +26,16 @@ class LinesTest {
 		for (int i = 0; i < 100; i++) assertTrue(taken.add(Lines.name(r, taken)));
 	}
 
+	/** The name decides who has a beard. */
+	@Test void everyNameIsAManOrAWoman() {
+		Set<String> taken = new HashSet<>();
+		Random r = new Random(9);
+		int women = 0;
+		for (int i = 0; i < 82; i++) { String n = Lines.name(r, taken); taken.add(n); if (Lines.woman(n)) women++; }
+		assertEquals(39, women);
+		assertTrue(Lines.woman("Hilda") && !Lines.woman("Otto") && !Lines.woman(Lines.name(r, taken)));
+	}
+
 	@Test void onlyNormalThings() {
 		Set<String> ids = new HashSet<>();
 		for (Goods g : Goods.ALL) {

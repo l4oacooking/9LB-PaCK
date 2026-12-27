@@ -34,6 +34,8 @@ final class HungerGames implements Game {
 	@Override public ItemStack icon() { return new ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE); }
 	@Override public Field field() { return Field.WILD; }
 	@Override public Items items() { return Items.EQUAL; }
+	@Override public int minPlayers() { return 3; }
+	@Override public long cost() { return 1000; }
 	@Override public int minutes() { return 12; }
 	@Override public int radius(int players) { return 70 + players * 10; }
 	@Override public Round start(Match match) { return new Play(match); }
@@ -191,7 +193,11 @@ final class HungerGames implements Game {
 			Shrink.Step s = shrink.at(t);
 			if (s != null) { m.border(s.radius(), s.ticks()); m.title(null, "", "The border is closing in"); }
 			decide();
-			if (t % 20 == 0) for (ServerPlayer p : m.everyone()) {
+			if (t % 20 == 0) boards(t);
+		}
+
+		private void boards(int t) {
+			for (ServerPlayer p : m.everyone()) {
 				List<String> lines = new ArrayList<>(List.of("Alive: " + m.alive().size()));
 				if (t < PEACE) lines.add("Peace: " + Clock.text(PEACE - t));
 				if (t < REFILL) lines.add("Refill: " + Clock.text(REFILL - t));
@@ -204,7 +210,10 @@ final class HungerGames implements Game {
 
 		private void decide() {
 			List<ServerPlayer> alive = m.alive();
-			if (alive.size() == 1) m.win(List.of(alive.getFirst().getUUID()));
+			if (alive.size() != 1) return;
+			// The last thing the board says, because nothing changes it any more.
+			boards(m.time());
+			m.win(List.of(alive.getFirst().getUUID()));
 		}
 
 		@Override public void died(ServerPlayer p, DamageSource by) {

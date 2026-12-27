@@ -150,8 +150,20 @@ class PriceTableTest {
 		assertEquals(5, TABLE.of("wither_skeleton_skull").depth());
 		assertEquals(9, TABLE.of("iron_ingot").mainPieces());
 		assertEquals(TABLE.of("raw_iron_block"), TABLE.of("iron_nugget"));
-		assertTrue(TABLE.of("diamond").price() < TABLE.of("netherite_scrap").price() / 4, "diamonds are easy to farm");
+		assertEquals(50, TABLE.of("diamond").price(), "the user's price");
+		assertTrue(TABLE.of("diamond").price() < TABLE.of("netherite_scrap").price(), "netherite is worth more");
 		for (Thing t : TABLE.things()) if (t.rare()) assertTrue(t.price() >= 15, t.id()); else assertTrue(t.price() <= 110, t.id());
+	}
+
+	/** What is left of the price for the smallest group after somebody has sold a stack. */
+	private static double afterAStack(Thing t) { return Curve.part(64 * t.mainPieces(), t.pieceDepth() * Curve.crowd(1)); }
+
+	/** The user sold one stack of diamonds and the price fell from $20 to $3: "it's very normal to sell stacks of diamonds". */
+	@Test void aStackOfDiamondsHardlyMovesThePrice() {
+		Thing d = TABLE.of("diamond");
+		assertTrue(afterAStack(d) > .9, "" + afterAStack(d));
+		assertTrue(Curve.worth(d.piecePrice(), d.pieceDepth() * Curve.crowd(1), 0, 64) > 3000 * Curve.DOLLAR);
+		for (String s : List.of("iron_ingot", "gold_ingot", "emerald", "coal", "redstone", "lapis_lazuli", "oak_log", "beef", "leather")) assertTrue(afterAStack(TABLE.of(s)) > .7, s + " " + afterAStack(TABLE.of(s)));
 	}
 
 	/** What a group sells in an evening of 3 hours = 9 game days, in three rounds. Returns dollars for each of the 4. */
@@ -183,7 +195,8 @@ class PriceTableTest {
 	@Test void anEndlessFarmOfOneThingNeverBeatsDoingSeveral() {
 		double honest = evening(HONEST);
 		for (Thing t : TABLE.things()) {
-			if (t.rare()) continue;
+			// No machine makes diamonds: every one is dug by hand.
+			if (t.rare() || t.id().equals("diamond")) continue;
 			double farm = 0;
 			// The best a clever farmer can do: whatever amount per round brings the most.
 			for (int n = 16; n < 200_000; n *= 2) farm = Math.max(farm, evening(Map.of(t.main(), n)));

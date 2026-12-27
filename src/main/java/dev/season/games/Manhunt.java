@@ -30,6 +30,8 @@ public final class Manhunt implements Game {
 	@Override public ItemStack icon() { return new ItemStack(Games.MANHUNT); }
 	@Override public Field field() { return Field.WILD; }
 	@Override public Items items() { return Items.CHOICE; }
+	@Override public int minPlayers() { return 3; }
+	@Override public long cost() { return 1000; }
 	@Override public int minutes() { return (Hunt.HEAD_START + Hunt.HUNT) / 1200; }
 	/** A runner gets far in a minute. */
 	@Override public int radius(int players) { return 160 + Math.min(players, 10) * 8; }

@@ -309,6 +309,19 @@ public class ConcertsTest {
 		t.succeed();
 	}
 
+	/** Minecraft writes the kind of a block under "id", so the gate's own must not be there. In a gate from before 0.3.0 it is lost and has to be made anew. */
+	@GameTest(maxTicks = 40) public void theGateKnowsItselfAfterARestart(GameTestHelper t) {
+		GateBlockEntity g = gate(t, UUID.randomUUID(), 25, List.of());
+		net.minecraft.core.HolderLookup.Provider all = t.getLevel().registryAccess();
+		net.minecraft.nbt.CompoundTag before = g.saveCustomOnly(all), saved = g.saveWithFullMetadata(all);
+		net.minecraft.world.level.block.entity.BlockEntity again = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(g.getBlockPos(), g.getBlockState(), saved, all);
+		t.assertTrue(again != null && again.saveCustomOnly(all).equals(before) && before.contains("gate"), "the same after a restart: " + before + " and " + (again == null ? null : again.saveCustomOnly(all)));
+		saved.remove("gate");
+		GateBlockEntity old = (GateBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(g.getBlockPos(), g.getBlockState(), saved, all);
+		t.getLevel().setBlockEntity(old);
+		t.runAfterDelay(3, () -> { t.assertTrue(old.saveCustomOnly(all).contains("gate"), "an old gate gets a new one"); t.succeed(); });
+	}
+
 	@GameTest(maxTicks = 40) public void onlyTheOwnerBreaksTheGate(GameTestHelper t) {
 		floor(t);
 		MinecraftServer server = t.getLevel().getServer();

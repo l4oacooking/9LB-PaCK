@@ -12,16 +12,22 @@ import dev.season.market.StallEntity;
 import dev.season.market.Stalls;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.item.ItemStack;
 
-/** The menu of somebody else's stall: what it costs, and one click to buy. Follows the stall while it is open. */
+/** The menu of somebody else's shop item or stall: what it is, what it costs, and one click to buy. Follows it while it is open. */
 final class BuyScreen extends PanelScreen {
 	private static final int[] PACKS = { 1, 5 };
+	/** Two lines more for enchantments and the like. */
+	private static final int DETAILS = 24;
 
 	private final BlockPos pos;
 	private final Btn[] buy = new Btn[3];
 
-	BuyScreen(BlockPos pos, String owner) { super(owner + "'s stall", 264, 162); this.pos = pos; }
+	private ItemStack detailed = ItemStack.EMPTY;
+	private String details = "";
+
+	BuyScreen(StallEntity be) { super(be.ownerName() + (be.display() ? "'s shop" : "'s stall"), 264, MarketData.details(be.kind()).isEmpty() ? 162 : 162 + DETAILS); pos = be.getBlockPos(); }
 
 	private StallEntity stall() { return minecraft.level != null && minecraft.level.getBlockEntity(pos) instanceof StallEntity be ? be : null; }
 
@@ -78,7 +84,7 @@ final class BuyScreen extends PanelScreen {
 		g.fill(cx + 1, cy + 60, cx + 59, cy + 61, Theme.WALNUT_DARK);
 		if (!kind.isEmpty()) MarketData.item(g, kind, cx + 6, cy + 5, 3);
 		int x = cx + 70, w = cw - 70;
-		if (kind.isEmpty()) { Theme.paragraph(g, "There is nothing in this stall yet. Come back later.", x, cy + 8, w, Theme.DIM); return; }
+		if (kind.isEmpty()) { Theme.paragraph(g, "There is nothing here yet. Come back later.", x, cy + 8, w, Theme.DIM); return; }
 		Theme.text(g, Goods.name(kind), x, cy + 4, w, Theme.TEXT);
 		if (deal.set()) {
 			Theme.big(g, Money.text(deal.price()), x, cy + 17, 2, open ? Theme.BRASS_LIGHT : Theme.FAINT);
@@ -86,6 +92,13 @@ final class BuyScreen extends PanelScreen {
 		}
 		String s = be.missing().isPresent() ? "Closed: no licence for this" : !deal.set() ? "No price yet" : packs == 0 ? "Sold out" : MarketData.left(deal, packs);
 		Theme.text(g, s, x, cy + 50, w, open ? Theme.GREEN : Theme.AMBER);
+
+		if (kind != detailed) { detailed = kind; details = String.join(", ", MarketData.details(kind)); }
+		if (!details.isEmpty() && ch >= 124 + DETAILS) {
+			var lines = font.split(FormattedText.of(details), cw);
+			// The rest is in the tooltip of the picture.
+			for (int i = 0; i < Math.min(2, lines.size()); i++) g.drawString(font, lines.get(i), cx, cy + 67 + i * 10, Theme.DIM, false);
+		}
 
 		int y = cy + ch - 11, bw = (cw - 8) / 3;
 		g.fill(cx, cy + ch - 54, cx + cw, cy + ch - 53, Theme.LINE);

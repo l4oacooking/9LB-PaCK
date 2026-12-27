@@ -1,4 +1,4 @@
-// The market stall: a walnut counter with a straw tray and a slate, a striped awning in 16 colours and a brass lamp under it. Also the app's icon and its compass.
+// The shop item, which only has a look of its own while it is empty: a paper price tag in a brass foot. The old market stall: a walnut counter with a straw tray and a slate, a striped awning in 16 colours and a brass lamp under it. Also the app's icon and its compass.
 module.exports = k => {
 	const { tone, hex, pick, rnd, WALNUT, BRASS, CREAM } = k, B = 'season:block/';
 	const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => { a = Array.isArray(a) ? a : hex(a); b = Array.isArray(b) ? b : hex(b); return [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t).concat(255); };
@@ -141,10 +141,33 @@ module.exports = k => {
 		variants[`facing=${f},half=lower`] = { model: B + 'market_stall', ...(y ? { y } : {}) };
 		for (const n of NAMES) variants[`color=${n},facing=${f},half=upper`] = { model: B + 'market_stall_upper_' + n, ...(y ? { y } : {}) };
 	}
-	k.block('market_stall', 'Market Stall', { states: { variants }, item: k.itemModel('item/market_stall'), drops: false, recipe: { pattern: ['WWW', 'STS', 'PCP'], key: { W: '#minecraft:wool', S: 'minecraft:stick', T: 'minecraft:torch', P: '#minecraft:planks', C: 'minecraft:chest' } } });
+	// No recipe any more: shops are made of shop items now. Those that stand somewhere stay.
+	k.block('market_stall', 'Market Stall', { states: { variants }, item: k.itemModel('item/market_stall'), drops: false });
 	// Both halves are one block; only the counter gives it back.
 	k.put(k.D + 'loot_table/blocks/market_stall.json', { type: 'minecraft:block', pools: [{ rolls: 1, entries: [{ type: 'minecraft:item', name: 'season:market_stall', conditions: [{ condition: 'minecraft:block_state_property', block: 'season:market_stall', properties: { half: 'lower' } }] }], conditions: [{ condition: 'minecraft:survives_explosion' }] }] });
-	for (const t of ['wither_immune', 'dragon_immune']) k.tag('minecraft', 'block/' + t, 'season:market_stall');
+	for (const t of ['wither_immune', 'dragon_immune']) for (const b of ['stall', 'display']) k.tag('minecraft', 'block/' + t, 'season:market_' + b);
+
+	// ---- the shop item: a price tag until something is in it ----
+	// Front of the card, 24 x 16 at the top left; its edges below.
+	k.texture('block', 'market_tag', 32, 32, g => {
+		g.rect(0, 0, 32, 32, (x, y) => tone(CREAM, pick([0, 0, 0, 0, -1, 1]) - (y > 15 ? 2 : 0)));
+		const ink = '#5b3a22', frame = (x, y, w, h, c) => { for (let i = 1; i < w - 1; i++) { g.set(x + i, y, c); g.set(x + i, y + h - 1, c); } for (let i = 1; i < h - 1; i++) { g.set(x, y + i, c); g.set(x + w - 1, y + i, c); } };
+		g.rect(0, 15, 24, 1, () => tone(CREAM, -5)); g.rect(23, 0, 1, 16, () => tone(CREAM, -4)); g.rect(0, 0, 24, 1, () => tone(CREAM, 2)); g.rect(0, 0, 1, 16, () => tone(CREAM, 2));
+		frame(2, 2, 20, 12, mix(CREAM, BRASS, .9));
+		// The sign, drawn with a broad pen, and the line where the price will be.
+		['..#..', '.####', '#.#..', '#.#..', '.###.', '..#.#', '..#.#', '####.', '..#..'].forEach((row, y) => [...row].forEach((c, x) => { if (c == '#') g.set(5 + x, 3 + y + 1, x == 2 && (y == 0 || y == 8) ? mix(CREAM, k.RED, .85) : hex(k.RED)); }));
+		for (let x = 12; x < 20; x++) if (x % 3) { g.set(x, 7, mix(CREAM, ink, .75)); g.set(x, 10, mix(CREAM, ink, .5)); }
+	});
+	const lean = { at: [8, 1.3, 8], angle: 10 };
+	k.put(k.A + 'models/item/market_display.json', { textures: { particle: B + 'market_tag', tag: B + 'market_tag', brass: B + 'market_brass' }, gui_light: 'front', elements: [
+		box([3.6, 0, 5.6], [12.4, .9, 10.4], 'brass'), box([4.6, .9, 6.9], [11.4, 1.9, 9.1], 'brass', { faces: { down: false } }),
+		box([2, 1.3, 7.65], [14, 9.3, 8.35], 'tag', { tilt: lean, faces: { north: { uv: [0, 0, 12, 8] }, south: { uv: [0, 0, 12, 8] }, up: { uv: [0, 9, 12, 9.7] }, down: { uv: [0, 12, 12, 12.7] }, east: { uv: [13, 0, 13.7, 8] }, west: { uv: [14, 0, 14.7, 8] } } }),
+		// Four corners of brass hold the card.
+		...[[1.75, 1.05], [12.65, 1.05], [1.75, 7.95], [12.65, 7.95]].map(([x, y]) => box([x, y, 7.45], [x + 1.6, y + 1.6, 8.55], 'brass', { tilt: lean })),
+	], display: { gui: { rotation: [12, 205, 0], translation: [0, 2.6, 0], scale: [1.18, 1.18, 1.18] }, ground: { translation: [0, 3, 0], scale: [.5, .5, .5] }, fixed: { scale: [.55, .55, .55] }, on_shelf: { rotation: [0, 180, 0], scale: [.8, .8, .8] },
+		thirdperson_righthand: { rotation: [70, 225, 0], translation: [0, 3, 1], scale: [.5, .5, .5] }, firstperson_righthand: { rotation: [0, 200, 0], translation: [0, 5, 0], scale: [.55, .55, .55] }, firstperson_lefthand: { rotation: [0, 160, 0], translation: [0, 5, 0], scale: [.55, .55, .55] } } });
+	// The block itself is not drawn, only the crumbs when it breaks.
+	k.block('market_display', 'Shop Item', { model: { textures: { particle: B + 'market_tag' } }, item: k.itemModel('item/market_display'), drops: false, recipe: { ingredients: ['minecraft:item_frame', 'minecraft:gold_nugget'], count: 2 } });
 
 	// ---- the app ----
 	k.appIcon('market', '#2f6b5a', g => {

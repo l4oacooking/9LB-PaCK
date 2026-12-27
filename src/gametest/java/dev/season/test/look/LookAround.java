@@ -80,6 +80,8 @@ public class LookAround implements FabricClientGameTest {
 			shot(t, "long notification");
 			look("phone", () -> { t.getInput().pressKey(InputConstants.KEY_U); t.waitTicks(10); shot(t, "phone"); });
 			close(t);
+			look("phone in the pockets", () -> phonePlace(t, w));
+			close(t);
 			for (String app : List.of("bank", "market", "jobs", "missions", "bounties", "tournaments", "races", "concerts", "contests", "news", "museum", "home")) look("app " + app, () -> pages(t, app));
 			t.waitTicks(100);
 			blocks(t, w);
@@ -92,6 +94,25 @@ public class LookAround implements FabricClientGameTest {
 			close(t);
 		}
 		if (!wrong.isEmpty()) throw new AssertionError(wrong.size() + " things went wrong:\n" + String.join("\n", wrong));
+	}
+
+	/** Its place beside the hotbar and in the inventory, and that a click there opens it. */
+	private void phonePlace(ClientGameTestContext t, TestSingleplayerContext w) {
+		server(w, p -> p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD)));
+		t.waitTicks(10);
+		shot(t, "hotbar with shield");
+		t.getInput().pressKey(InputConstants.KEY_E);
+		t.waitTicks(10);
+		int[] at = t.computeOnClient(c -> net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(c.screen).stream().filter(b -> b.getMessage().getString().equals("Phone")).findFirst().map(b -> new int[] { b.getX() + 9, b.getY() + 9, c.getWindow().getGuiScale() }).orElse(null));
+		if (at == null) { shot(t, "inventory without phone"); throw new AssertionError("no phone in the inventory"); }
+		t.getInput().setCursorPos(at[0] * at[2], at[1] * at[2]);
+		t.waitTicks(15);
+		shot(t, "inventory with phone");
+		t.getInput().pressMouse(0);
+		t.waitTicks(10);
+		shot(t, "phone out of the inventory");
+		if (!t.computeOnClient(c -> c.screen instanceof dev.season.client.phone.HomeScreen)) throw new AssertionError("the click did not open the phone");
+		server(w, p -> { p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY); if (p.containerMenu != p.inventoryMenu) throw new AssertionError("the inventory is still open"); });
 	}
 
 	private void update(ClientGameTestContext t) {
@@ -111,7 +132,7 @@ public class LookAround implements FabricClientGameTest {
 		for (String app : List.of("bank", "market", "jobs", "missions", "bounties", "tournaments", "races", "concerts", "contests", "news", "museum", "home")) look("app " + app, () -> { open(t, app); shot(t, app); });
 		close(t);
 		look("inventory", () -> {
-			for (String s : List.of("season:bank_counter", "season:market_stall", "season:museum_desk", "minecraft:iron_ingot 64")) server.runCommand("give @a " + s);
+			for (String s : List.of("season:bank_counter", "season:market_display", "season:museum_desk", "minecraft:iron_ingot 64")) server.runCommand("give @a " + s);
 			t.runOnClient(c -> c.setScreen(new InventoryScreen(c.player)));
 			t.waitTicks(20);
 			shot(t, "inventory");
@@ -163,6 +184,8 @@ public class LookAround implements FabricClientGameTest {
 		more.put("server list", net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen::new);
 		more.put("language", back -> new net.minecraft.client.gui.screens.options.LanguageSelectScreen(back, options, net.minecraft.client.Minecraft.getInstance().getLanguageManager()));
 		more.forEach((name, make) -> look(name, () -> { t.setScreen(() -> make.apply(title.get())); t.waitTicks(10); shot(t, name); }));
+		// Sodium's, which players see instead. Only with the pack's mods.
+		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium")) for (String page : java.util.List.of("sodium", "season")) look("video settings of " + page, () -> { t.setScreen(() -> sodium(title.get(), page)); t.waitTicks(10); shot(t, "video settings of " + page); });
 		t.setScreen(title);
 		t.waitTicks(3);
 	}
@@ -316,5 +339,16 @@ public class LookAround implements FabricClientGameTest {
 			t.waitTicks(15);
 			shot(t, "creatures");
 		});
+	}
+
+	/** Sodium's video settings, opened at the first page of a mod. Without its code, because the tests are built without it. */
+	private static Screen sodium(Screen back, String mod) {
+		try {
+			Object config = Class.forName("net.caffeinemc.mods.sodium.client.config.ConfigManager").getField("CONFIG").get(null), page = null;
+			for (Object o : (java.util.List<?>) config.getClass().getMethod("getModOptions").invoke(config)) if (mod.equals(o.getClass().getMethod("configId").invoke(o))) page = ((java.util.List<?>) o.getClass().getMethod("pages").invoke(o)).getFirst();
+			if (page == null) throw new IllegalStateException(mod + " has no page in the video settings");
+			for (var m : Class.forName("net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen").getMethods()) if (m.getName().equals("createScreen") && m.getParameterCount() == 2) return (Screen) m.invoke(null, back, page);
+			throw new IllegalStateException("Sodium opens its settings in another way now");
+		} catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
 	}
 }

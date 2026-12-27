@@ -19,11 +19,12 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 
 public final class MarketClient implements ClientModInitializer {
 	@Override public void onInitializeClient() {
+		BlockEntityRendererRegistry.register(Market.DISPLAY_ENTITY, DisplayRenderer::new);
 		BlockEntityRendererRegistry.register(Market.STALL_ENTITY, StallRenderer::new);
 		// The awning's edge and the lamp have holes.
 		BlockRenderLayerMap.putBlock(Market.STALL, ChunkSectionLayer.CUTOUT);
 		PhoneApps.add(MarketNet.APP, "Market", Season.id("textures/gui/app/market.png"), 20, MarketApp::new, () -> MarketData.offers);
-		StallBlock.open = pos -> { Minecraft mc = Minecraft.getInstance(); if (mc.level.getBlockEntity(pos) instanceof StallEntity be) mc.setScreen(new BuyScreen(pos, be.ownerName())); };
+		StallBlock.open = pos -> { Minecraft mc = Minecraft.getInstance(); if (mc.level.getBlockEntity(pos) instanceof StallEntity be) mc.setScreen(new BuyScreen(be)); };
 
 		ClientNet.on(MarketNet.State.TYPE, m -> { MarketData.set(m); if (Minecraft.getInstance().screen instanceof MarketPage p) p.changed(); });
 		ClientNet.on(MarketNet.Mine.TYPE, m -> { MarketData.offers = m.offers(); MarketData.balance = m.balance(); });

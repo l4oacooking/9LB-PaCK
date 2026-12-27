@@ -145,7 +145,12 @@ final class Spleef implements Game {
 			if (left.size() == 1) end(left); else if (left.isEmpty()) end(down.stream().map(ServerPlayer::getUUID).toList());
 		}
 
-		private void end(List<UUID> winners) { running = false; m.win(winners); }
+		private void end(List<UUID> winners) {
+			running = false;
+			// The last thing the board says, because nothing changes it any more.
+			board();
+			m.win(winners);
+		}
 
 		/** After a while the floors get smaller, ring by ring. Each turns to ice first, so that everybody sees it coming. */
 		private void shrink() {

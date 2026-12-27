@@ -40,6 +40,8 @@ final class Live {
 	private static int run(int ticks, long since) { return Math.max(0, ticks - (int) ((Util.getMillis() - since) / 50)); }
 	/** Ticks until the tournament starts, while everybody decides. */
 	static int callLeft() { return run(call.left(), callAt); }
+	/** The part of the time to decide that is left, 0 to 1. */
+	static double callPart() { return callLeft() / (double) Math.max(1, call.whole()); }
 	/** Ticks until everybody can move. */
 	static int count() { return run(inside.count(), insideAt); }
 	static int timeLeft() { return run(inside.left(), insideAt); }

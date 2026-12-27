@@ -1,8 +1,11 @@
 package dev.season.workers;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.season.api.Away;
 import dev.season.api.Clock;
 import dev.season.api.Give;
+import dev.season.api.Homes;
 import dev.season.api.Money;
 import dev.season.api.News;
 import dev.season.api.Notify;
@@ -37,31 +40,40 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.phys.Vec3;
 
-/** Everybody who works in this world: where they live, where they are right now, and who gives them a body. */
+/**
+ * Everybody who works in this world, and who gives them a body. They live at their place, in a village or where a player has taken them ({@link Guest}), and are simply there, whatever was talked about and also while they get goods for somebody.
+ * Only for a hole they go away: they walk to it, or if it is too far for that, out of sight here and into sight there.
+ */
 public final class Crew {
 	private static final Store<Map<UUID, Person>> PEOPLE = new Store<>("workers_people", Codec.unboundedMap(UUIDUtil.STRING_CODEC, Person.CODEC), Map::of);
-	/** Villages that have their people already, by the chunk they begin in. */
+	/** Villages that have people already, by the chunk they begin in. In worlds from before 2026-12-27 that was one to three; those that are not in {@link #TOWNS} yet are filled up once. */
 	private static final Store<List<String>> VILLAGES = new Store<>("workers_villages", Codec.STRING.listOf(), List::of);
+	/** @param people how many belong there @param wide how far from the middle the houses stand */
+	private record Town(BlockPos middle, int people, int wide) {
+		static final Codec<Town> CODEC = RecordCodecBuilder.create(i -> i.group(BlockPos.CODEC.fieldOf("middle").forGetter(Town::middle), Codec.INT.optionalFieldOf("people", Village.LEAST).forGetter(Town::people), Codec.INT.optionalFieldOf("wide", 28).forGetter(Town::wide)).apply(i, Town::new));
+	}
+	private static final Store<Map<String, Town>> TOWNS = new Store<>("workers_towns", Codec.unboundedMap(Codec.STRING, Town.CODEC), Map::of);
 	/** Somebody who was lost is back after this. */
 	private static final long LOST_FOR = 3 * Clock.DAY;
-	/** How near a player must be for them to be there, and how far away before they are not. Between the two nothing changes. */
-	private static final int NEAR = 80, FAR = 112;
-	/** Somebody who was called stays so long, in ticks, after the last word. */
-	private static final int VISIT = 3 * 60 * 20;
+	/** How near a player must be for them to be there, and how far away before they are not. No game shows a person from farther away than 160 blocks, so nobody sees them come or go. */
+	private static final int NEAR = 176, FAR = 208;
+	/** Somebody who has to go to a hole far away waits so long, in ticks, for a moment in which nobody looks. */
+	private static final int SHY = 60 * 20;
 
-	/** Called by a player with the stick. */
-	private static final class Visit { final UUID player; int until; boolean there; Visit(UUID player, int until) { this.player = player; this.until = until; } }
 	private record Leaving(Vec3 to, int from) {}
 	private record Task(int at, Runnable what) {}
 
 	private static final Map<UUID, Worker> BODIES = new HashMap<>();
-	private static final Map<UUID, Visit> VISITS = new HashMap<>();
 	private static final Map<UUID, Leaving> LEAVING = new HashMap<>();
+	/** Who should be at home, but a player is looking at every place where they could come from; and for how many seconds. */
+	private static final Map<UUID, Integer> SEEN = new HashMap<>();
 	private static final Map<UUID, Digging> DIGS = new HashMap<>();
-	private static final Map<String, BlockPos> FOUND = new HashMap<>();
+	private static final Map<UUID, Follow> FOLLOWS = new HashMap<>();
+	private static final Map<String, Town> FOUND = new HashMap<>();
 	private static final List<Task> TASKS = new ArrayList<>();
 	private static final Map<Long, Integer> KEPT = new HashMap<>();
 	/** The tick at which to write what has changed, and whether to write the whole world. */
@@ -77,7 +89,7 @@ public final class Crew {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> forget());
 	}
 
-	private static void forget() { BODIES.clear(); VISITS.clear(); LEAVING.clear(); DIGS.clear(); FOUND.clear(); TASKS.clear(); KEPT.clear(); writeAt = Integer.MAX_VALUE; writeAll = false; Talk.forget(); Glows.forget(); Survey.forget(); }
+	private static void forget() { BODIES.clear(); LEAVING.clear(); SEEN.clear(); DIGS.clear(); FOLLOWS.clear(); FOUND.clear(); TASKS.clear(); KEPT.clear(); writeAt = Integer.MAX_VALUE; writeAll = false; Talk.forget(); Glows.forget(); Survey.forget(); }
 
 	// ---- who ----
 
@@ -92,11 +104,11 @@ public final class Crew {
 
 	/**
 	 * Something was dug. The game writes a changed chunk within seconds, but what is kept here only every few minutes, and after a crash everything dug since then would be gone.
-	 * So it is written soon, too, and everybody's pockets with it, which have to be as new as the money.
+	 * So it is written soon, too, and everybody's pockets with it, which have to be as new as the money. The same when somebody moves.
 	 */
 	static void dug(MinecraftServer server) { writeAt = Math.min(writeAt, server.getTickCount() + 30 * 20); }
 
-	/** Goods have left their hands. Everything is written in this tick, like every few minutes anyway, so that after a crash the goods are in exactly one place. */
+	/** Goods have left their hands for a chest or the ground. Everything is written in this tick, like every few minutes anyway, so that after a crash the goods are in exactly one place. */
 	static void delivered() { writeAll = true; }
 
 	private static void write(MinecraftServer server) {
@@ -123,8 +135,9 @@ public final class Crew {
 		if (b != null) b.discard();
 		BODIES.remove(id);
 		lay(id, b);
-		VISITS.remove(id);
 		LEAVING.remove(id);
+		SEEN.remove(id);
+		FOLLOWS.remove(id);
 		Map<UUID, Person> all = new HashMap<>(PEOPLE.get(server));
 		all.remove(id);
 		PEOPLE.set(server, Map.copyOf(all));
@@ -142,12 +155,20 @@ public final class Crew {
 		return b;
 	}
 
-	static Worker appear(ServerLevel level, Person p, Vec3 at) {
-		Worker old = body(p.id());
-		if (old != null) old.discard();
+	static Worker appear(ServerLevel level, Person p, Vec3 at) { return enter(level, p, make(level, p, at)); }
+
+	/** A body that is not in the world yet. */
+	static Worker make(ServerLevel level, Person p, Vec3 at) {
 		Worker b = Workers.WORKER.create(level, EntitySpawnReason.EVENT);
 		b.snapTo(at.x, at.y, at.z, level.random.nextFloat() * 360, 0);
 		b.become(p);
+		return b;
+	}
+
+	/** Now it is, and it is the only one of this person. */
+	static Worker enter(ServerLevel level, Person p, Worker b) {
+		Worker old = body(p.id());
+		if (old != null) old.discard();
 		BODIES.put(p.id(), b);
 		level.addFreshEntity(b);
 		return b;
@@ -166,42 +187,25 @@ public final class Crew {
 
 	static void later(MinecraftServer server, int ticks, Runnable what) { TASKS.add(new Task(server.getTickCount() + ticks, what)); }
 
-	/** They walk away and are gone once nobody looks. */
+	/** To or from a hole that is too far to walk: they walk off and are gone once nobody can see it. */
 	static void leave(MinecraftServer server, UUID id) {
-		VISITS.remove(id);
 		Worker b = body(id);
 		if (b == null) return;
 		b.idle = false;
-		ServerPlayer near = (ServerPlayer) b.level().getNearestPlayer(b, 40);
+		LEAVING.put(id, new Leaving(wayOut(b), server.getTickCount()));
+	}
+
+	private static Vec3 wayOut(Worker b) {
+		ServerLevel level = (ServerLevel) b.level();
+		Vec3 hidden = Spots.unseen(level, b.position(), 8, 28, level.random);
+		if (hidden != null) return hidden;
+		ServerPlayer near = (ServerPlayer) level.getNearestPlayer(b, 64);
 		Vec3 way = near == null ? new Vec3(1, 0, 0) : b.position().subtract(near.position()).multiply(1, 0, 1);
-		way = way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize();
-		Vec3 to = b.position().add(way.scale(24)), ground = Spots.stand((ServerLevel) b.level(), BlockPos.containing(to), 3, 6);
-		LEAVING.put(id, new Leaving(ground == null ? to : ground, server.getTickCount()));
+		Vec3 to = b.position().add((way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize()).yRot(level.random.nextFloat() - 0.5f).scale(24)), ground = Spots.stand(level, BlockPos.containing(to), 3, 6);
+		return ground == null ? to : ground;
 	}
 
-	/** Somebody calls them with the stick. Returns what to tell the player if they do not come, else null. */
-	static String call(ServerPlayer player, UUID id) {
-		MinecraftServer server = player.level().getServer();
-		Person p = person(server, id);
-		if (p == null) return "Nobody comes. Get a stick from somebody in a village.";
-		long now = Clock.now(server);
-		if (p.refuses(player.getUUID(), now)) return p.name() + " does not come. Still angry, for " + Clock.text(p.customer(player.getUUID()).doneUntil() - now) + ".";
-		if (p.lostUntil() > now) return p.name() + " is not well. Try again in " + Clock.text(p.lostUntil() - now) + ".";
-		boolean brings = p.job().filter(j -> j.customer().equals(player.getUUID()) && j.errand().filter(e -> e.waiting() > 0).isPresent()).isPresent();
-		if (p.job().isPresent() && !brings) return p.name() + " is working and cannot come.";
-		Visit v = VISITS.get(id);
-		if (v != null && !v.player.equals(player.getUUID())) return p.name() + " is with somebody else right now.";
-		LEAVING.remove(id);
-		if (v == null) VISITS.put(id, v = new Visit(player.getUUID(), 0));
-		v.until = server.getTickCount() + VISIT;
-		return null;
-	}
-
-	static boolean visits(UUID id, UUID player) { Visit v = VISITS.get(id); return v != null && v.player.equals(player); }
-	/** They have work now, so they stay. */
-	static void stay(UUID id) { VISITS.remove(id); LEAVING.remove(id); }
-
-	/** Somebody was hit. They do not hit back, they walk off. */
+	/** Somebody was hit. They do not hit back, they take some steps away and do not talk to this player for a while. */
 	static void hit(Worker body, ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		Person p = person(server, body.person);
@@ -215,46 +219,42 @@ public final class Crew {
 		if (!works) save(server, p.with(player.getUUID(), new Person.Customer(c.deals(), c.haggle(), Math.max(c.doneUntil(), Clock.now(server) + 5 * Clock.MINUTE))));
 		Talk.close(player, p.id());
 		Talk.hint(player, p.name() + ": \"" + Lines.say(Lines.When.HIT, new java.util.Random(), "") + "\"");
-		if (visits(p.id(), player.getUUID())) { leave(server, p.id()); return; }
-		if (works) return;
+		if (!body.idle) return;
 		Vec3 way = body.position().subtract(player.position()).multiply(1, 0, 1);
-		Vec3 to = Spots.stand((ServerLevel) body.level(), BlockPos.containing(body.position().add((way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize()).scale(9))), 3, 3);
+		Vec3 to = Spots.stand((ServerLevel) body.level(), BlockPos.containing(body.position().add((way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize()).scale(4))), 1, 2);
 		body.act(Worker.Act.STAND);
 		if (to != null) body.getNavigation().moveTo(to.x, to.y, to.z, 1.2);
 	}
 
-	/** Something beyond this world took them. They are back after some days, and whoever has paid gets their money. */
+	/** Something beyond this world took them. They are back after some days, and whoever has paid gets their money. Who is with a player gets away with a fright. */
 	static void lost(MinecraftServer server, Worker body) {
 		Person p = person(server, body.person);
 		body.discard();
-		if (p == null) return;
+		if (p == null || p.guest().isPresent() && p.job().filter(j -> j.dig().isPresent()).isEmpty()) return;
 		stop(server, p, p.name() + " had an accident.");
 		save(server, person(server, p.id()).lost(Clock.now(server) + LOST_FOR));
 	}
 
 	// ---- the end of a job ----
 
-	/** Finished, or as far as it goes. What was not done is paid back. */
+	/** A hole is finished, or as far as it goes. What was not done is paid back. */
 	static void done(MinecraftServer server, Person p, Job job) {
 		long back = end(server, p, job);
-		tell(server, job.customer(), p.name() + (job.dig().isPresent() ? " is done" : " was here"), job.dig().isPresent() ? Digging.result(job, back)
-			: job.errand().map(e -> e.count() + " " + Errands.title(e) + (job.chest().isPresent() ? " in your chest." : " for you.")).orElse(""));
+		tell(server, job.customer(), p.name() + " is done", Digging.result(job, back));
 		job.dig().filter(d -> d.dug() >= 2000).ifPresent(d -> News.publish(server, String.format(java.util.Locale.ROOT, "%s digs %,d blocks", p.name(), d.dug()),
 			"The hole belongs to " + Players.name(server, job.customer()) + ". Nobody knows what it is for. " + p.name() + " says: \"Nor do I.\"", tool(p.trade())));
 	}
 
-	/** The customer takes the goods out of their hands. */
-	static void took(MinecraftServer server, Person p, Job job, ServerPlayer player) {
-		// First it is no longer theirs, then the player has it.
+	/** Goods are ready. The customer finds them in their pockets, wherever they are; what does not fit, or cannot come right now, waits for them ({@link Give}). */
+	static void deliver(MinecraftServer server, Person p, Job job, List<ItemStack> goods) {
+		// First they are no longer theirs, then the player has them.
 		end(server, p, job);
-		job.pack().forEach(x -> Give.to(player, x));
-	}
-
-	/** Nobody came for the goods, so they are sent. The customer finds them in their pockets, also when they are away for long. */
-	static void send(MinecraftServer server, Person p, Job job) {
-		end(server, p, job);
-		job.pack().forEach(x -> Give.to(server, job.customer(), x));
-		tell(server, job.customer(), p.name() + " could not wait any longer", "Your " + job.errand().map(Errands::title).orElse("order") + " was sent to you. Look into your pockets.");
+		goods.forEach(x -> Give.to(server, job.customer(), x));
+		// Written in this tick, people and pockets together, or after a crash the goods would come a second time.
+		writeAt = server.getTickCount();
+		if (goods.isEmpty()) return;
+		ServerPlayer customer = Players.online(server, job.customer());
+		tell(server, job.customer(), "Your order is here", "Your " + Errands.count(goods) + " " + Errands.title(job.errand().orElseThrow()) + " are here, from " + p.name() + "." + (customer != null && Away.is(customer) ? " You get them when you are back." : ""));
 	}
 
 	/** They are free again and the job is no more. Returns what was paid back. */
@@ -267,9 +267,73 @@ public final class Crew {
 		if (back > 0) Money.earn(server, job.customer(), back, Money.Source.REFUND, p.name() + ": work not done");
 		Worker b = body(p.id());
 		lay(p.id(), b);
-		if (b != null) { b.loaded(false); b.hold(tool(p.trade())); b.face(Mood.HAPPY, 200); }
-		leave(server, p.id());
+		if (b != null) { b.busy(null); b.face(Mood.HAPPY, 200); }
+		if (job.dig().isPresent()) goHome(server, p);
 		return back;
+	}
+
+	/** After a hole, or when their place is another one now. If it is near they walk there, and {@link #presence} shows them the way. */
+	private static void goHome(MinecraftServer server, Person p) {
+		Worker b = body(p.id());
+		if (b == null) return;
+		b.loaded(false);
+		b.hold(tool(p.trade()));
+		// Presence looks for the right place again.
+		b.home = null;
+		// On the way with somebody: they go after them again.
+		if (p.guest().filter(g -> !g.lives() && Follow.host(server, g) != null).isPresent()) return;
+		if (far(b, p.place(), Digging.CHEST_FAR)) leave(server, p.id()); else b.comesHome();
+	}
+
+	private static boolean far(Worker b, GlobalPos from, int blocks) { return b.level().dimension() != from.dimension() || !from.pos().closerToCenterThan(b.position(), blocks); }
+
+	// ---- with a player ----
+
+	/** How many are with a player, on the way or at home; one of them not counted. */
+	public static int guests(MinecraftServer server, UUID host, UUID but) { return (int) PEOPLE.get(server).values().stream().filter(p -> !p.id().equals(but) && p.guest().filter(g -> g.host().equals(host)).isPresent()).count(); }
+
+	/** They set off with a player. */
+	static void come(ServerPlayer host, Person p, Worker body) {
+		MinecraftServer server = host.level().getServer();
+		LEAVING.remove(p.id());
+		save(server, p.comes(host.getUUID(), GlobalPos.of(body.level().dimension(), body.blockPosition()), Clock.now(server)));
+		dug(server);
+		body.idle = false;
+		body.busy(null);
+		body.halt();
+		body.act(Worker.Act.STAND);
+	}
+
+	/** From now on they live where they stand. False if they cannot: no ground to stand on, or the home of somebody else. */
+	static boolean stay(ServerPlayer host, Person p, Worker body) {
+		ServerLevel level = (ServerLevel) body.level();
+		Vec3 spot = Spots.stand(level, body.blockPosition(), 2, 2);
+		if (spot == null || Homes.ownerAt(level, BlockPos.containing(spot)).filter(o -> !o.equals(host.getUUID())).isPresent()) return false;
+		FOLLOWS.remove(p.id());
+		save(level.getServer(), p.stays(GlobalPos.of(level.dimension(), BlockPos.containing(spot))));
+		dug(level.getServer());
+		body.halt();
+		body.home = null;
+		presence(level.getServer(), person(level.getServer(), p.id()));
+		return true;
+	}
+
+	/** Back to their old place in the village. */
+	static void back(MinecraftServer server, Person p) {
+		FOLLOWS.remove(p.id());
+		Person q = p.goesBack();
+		save(server, q);
+		dug(server);
+		goHome(server, q);
+	}
+
+	/** The player they went with did not come back for days. */
+	static void giveUp(MinecraftServer server, Person p) {
+		FOLLOWS.remove(p.id());
+		Person q = p.givesUp();
+		save(server, q);
+		goHome(server, q);
+		tell(server, p.guest().orElseThrow().host(), p.name() + " went home", "You were away for days, so " + p.name() + " is back " + (q.guest().isPresent() ? "at your place." : "in the village."));
 	}
 
 	/** The pickaxe is put down, and a half broken block is whole again. */
@@ -282,7 +346,7 @@ public final class Crew {
 	static void stop(MinecraftServer server, Person p, String why) {
 		Job job = p.job().orElse(null);
 		if (job == null) return;
-		// Goods that were not brought yet were not delivered at all.
+		// Goods that are not there yet were not delivered at all.
 		long back = job.dig().map(d -> Wages.refund(job.paid(), d.done(), d.total())).orElse(job.errand().filter(Job.Errand::back).isPresent() ? 0 : job.paid());
 		save(server, p.with((Job) null));
 		job.pack().forEach(s -> Give.to(server, job.customer(), s));
@@ -290,7 +354,8 @@ public final class Crew {
 		Worker b = body(p.id());
 		lay(p.id(), b);
 		tell(server, job.customer(), why, back > 0 ? Money.text(back) + " back for what was not done." : "Everything was paid and delivered.");
-		if (b != null) { b.loaded(false); b.hold(tool(p.trade())); leave(server, p.id()); }
+		if (b != null) b.busy(null);
+		if (job.dig().isPresent()) goHome(server, p);
 	}
 
 	// ---- time ----
@@ -299,14 +364,15 @@ public final class Crew {
 		int t = server.getTickCount();
 		if (!TASKS.isEmpty()) { List<Task> due = TASKS.stream().filter(x -> x.at <= t).toList(); TASKS.removeAll(due); due.forEach(x -> x.what.run()); }
 		for (UUID id : List.copyOf(LEAVING.keySet())) walkOff(server, id, t);
-		for (UUID id : List.copyOf(VISITS.keySet())) visit(server, id, t);
-		for (Person p : PEOPLE.get(server).values()) p.job().ifPresent(job -> { if (job.dig().isPresent()) { if (!LEAVING.containsKey(p.id())) DIGS.computeIfAbsent(p.id(), k -> new Digging()).tick(server, p, job); } else if (!VISITS.containsKey(p.id())) Errands.tick(server, p, job); });
+		for (Person p : PEOPLE.get(server).values()) p.job().ifPresent(job -> { if (job.dig().isEmpty()) Errands.tick(server, p, job); else if (!LEAVING.containsKey(p.id())) DIGS.computeIfAbsent(p.id(), k -> new Digging()).tick(server, p, job); });
+		for (Person p : PEOPLE.get(server).values()) if (p.onTheWay() && p.job().filter(j -> j.dig().isPresent()).isEmpty() && !LEAVING.containsKey(p.id()) && p.lostUntil() <= Clock.now(server)) FOLLOWS.computeIfAbsent(p.id(), k -> new Follow()).tick(server, p, p.guest().orElseThrow());
 		write(server);
 		Talk.tick(server);
 		if (t % 10 == 0) Glows.tell(server);
 		if (t % 20 != 0) return;
 		for (Person p : PEOPLE.get(server).values()) presence(server, p);
 		if (!FOUND.isEmpty()) settle(server);
+		if (t % 200 == 0) refill(server);
 		if (t % 100 == 0) Glows.check(server);
 	}
 
@@ -314,59 +380,47 @@ public final class Crew {
 		Leaving l = LEAVING.get(id);
 		Worker b = body(id);
 		Person p = person(server, id);
-		// New work: they turn round, if it is not somewhere else.
-		if (b == null || p == null || p.job().filter(j -> j.dig().isPresent() ? Digging.near(j, b) : j.errand().filter(e -> e.back() && e.waiting() == 0).isPresent()).isPresent()) { LEAVING.remove(id); return; }
-		boolean there = b.go(l.to, 2, 1.1);
-		boolean unseen = t % 5 == 0 && !Spots.seen((ServerLevel) b.level(), b.position()) && t - l.from > 60;
-		if (there || unseen || t - l.from > 240) { LEAVING.remove(id); if (!unseen) b.poof(); b.discard(); }
+		// A new hole that is near: they turn round.
+		if (b == null || p == null || p.job().filter(j -> j.dig().isPresent() && Digging.near(j, b)).isPresent()) { LEAVING.remove(id); return; }
+		if (t - l.from > SHY || t % 5 == 0 && t - l.from > 40 && !Spots.seen((ServerLevel) b.level(), b.position())) { LEAVING.remove(id); b.discard(); return; }
+		if (b.step(l.to, 2, 1.1) || b.stuck()) LEAVING.put(id, new Leaving(wayOut(b), l.from));
 	}
 
-	private static void visit(MinecraftServer server, UUID id, int t) {
-		Visit v = VISITS.get(id);
-		Person p = person(server, id);
-		ServerPlayer player = Players.online(server, v.player);
-		if (p == null || player == null || !player.isAlive() || player.isSpectator() || dev.season.api.Away.is(player) || t > v.until || p.job().filter(j -> j.dig().isPresent()).isPresent()) { leave(server, id); return; }
-		ServerLevel level = player.level();
-		Worker b = body(id);
-		if (b != null && (b.level() != level || b.distanceToSqr(player) > 48 * 48)) {
-			if (v.there) { leave(server, id); return; }
-			b.poof();
-			b.discard();
-			b = null;
-		}
-		if (b == null) { appear(level, p, Spots.unseen(level, player.position(), 9, 16, level.random)).loaded(p.job().isPresent()); return; }
-		b.idle = false;
-		if (Talk.with(player, id)) v.until = t + VISIT;
-		double far = b.distanceTo(player);
-		if (!v.there || far > 7) {
-			if (!b.go(player.position(), 2.8, 1.15)) { if (v.there) v.there = false; return; }
-			if (!v.there) { v.there = true; b.yes(0.9f + level.random.nextFloat() * 0.2f); b.face(Mood.HAPPY, 100); }
-		}
-		b.getLookControl().setLookAt(player, 30, 30);
-	}
-
-	/** Gives somebody a body where they are if a player is near, and takes it away when all are gone. */
+	/** Everybody who does not dig and is not on the way with somebody is at home: gives them a body while a player is around, and takes it away when all are far off. */
 	private static void presence(MinecraftServer server, Person p) {
-		if (VISITS.containsKey(p.id()) || LEAVING.containsKey(p.id()) || p.lostUntil() > Clock.now(server)) return;
-		boolean waits = p.job().flatMap(Job::errand).filter(e -> e.waiting() > 0).isPresent();
-		if (p.job().isPresent() && !waits) return;
-		GlobalPos at = waits ? Errands.goal(p, p.job().get()) : p.home();
-		ServerLevel level = server.getLevel(at.dimension());
+		if (LEAVING.containsKey(p.id()) || p.job().filter(j -> j.dig().isPresent()).isPresent() || p.lostUntil() > Clock.now(server)) return;
+		if (p.guest().filter(g -> !g.lives() && Follow.host(server, g) != null).isPresent()) return;
+		BlockPos at = p.place().pos();
+		ServerLevel level = server.getLevel(p.place().dimension());
 		if (level == null) return;
 		Worker b = body(p.id());
-		double least = level.players().stream().filter(x -> !x.isSpectator()).mapToDouble(x -> x.distanceToSqr(Vec3.atCenterOf(at.pos()))).min().orElse(Double.MAX_VALUE);
+		// Whoever got so far away does not walk back but leaves quietly.
+		if (b != null && far(b, p.place(), 64)) { leave(server, p.id()); return; }
+		double least = level.players().stream().filter(x -> !x.isSpectator()).mapToDouble(x -> x.distanceToSqr(Vec3.atCenterOf(at))).min().orElse(Double.MAX_VALUE);
+		if (b != null && least > FAR * FAR) { b.discard(); return; }
 		if (b == null) {
-			if (least > NEAR * NEAR || !level.isPositionEntityTicking(at.pos())) return;
-			Vec3 spot = Spots.stand(level, at.pos(), 3, 5);
-			b = appear(level, p, spot == null ? Vec3.atBottomCenterOf(at.pos()) : spot);
-		} else if (least > FAR * FAR || b.level() != level) { b.discard(); return; }
-		if (!b.idle || b.home == null != waits) {
-			b.idle = true;
-			Vec3 spot = Spots.stand(level, at.pos(), 3, 5);
-			// Without a home they stay on the spot, which is what somebody with a heavy sack does.
-			b.home = waits ? null : spot == null ? Vec3.atBottomCenterOf(at.pos()) : spot;
-			b.loaded(waits);
+			if (least > NEAR * NEAR || !level.isLoaded(at)) return;
+			Vec3 home = place(level, at), from = home;
+			// Somebody who is looking there sees them come walking, not appear out of nothing. For a player who has only just joined everything appears, and a helper who lives in a closed room is simply in it.
+			if (Spots.seen(level, home, 100)) {
+				from = Spots.unseen(level, home, 8, 24, level.random);
+				if (from == null && SEEN.merge(p.id(), 1, Integer::sum) < 10) return;
+				if (from == null) from = home;
+			}
+			SEEN.remove(p.id());
+			b = appear(level, p, from);
+			b.comesHome();
 		}
+		// Somebody may have built something where they used to sit.
+		if (!b.idle || b.home == null || !Spots.standable(level, BlockPos.containing(b.home))) b.home = place(level, at);
+		b.idle = true;
+		b.busy(p.job().flatMap(Job::errand).map(Errands::item).orElse(null));
+	}
+
+	private static Vec3 place(ServerLevel level, BlockPos home) {
+		Vec3 spot = Spots.stand(level, home, 3, 5);
+		if (spot == null) spot = Spots.stand(level, level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, home), 5, 5);
+		return spot == null ? Vec3.atBottomCenterOf(home) : spot;
 	}
 
 	// ---- villages ----
@@ -379,38 +433,64 @@ public final class Crew {
 			StructureStart s = e.getValue();
 			if (!s.isValid() || s.getPieces().isEmpty() || !structures.wrapAsHolder(e.getKey()).is(StructureTags.VILLAGE)) continue;
 			// The first piece is the square with the bell.
-			FOUND.put(chunk.getPos().x + " " + chunk.getPos().z, s.getPieces().getFirst().getBoundingBox().getCenter());
+			int houses = (int) s.getPieces().stream().filter(x -> x instanceof PoolElementStructurePiece j && j.getElement().toString().contains("/houses/")).count(), wide = Math.max(s.getBoundingBox().getXSpan(), s.getBoundingBox().getZSpan()) / 2;
+			found(chunk.getPos().x + " " + chunk.getPos().z, s.getPieces().getFirst().getBoundingBox().getCenter(), houses, wide);
 		}
 	}
 
-	/** People move into villages that have none yet, once somebody is near and can meet them. */
+	/** There is a village. Once somebody is near it gets its people, if it does not have them yet. */
+	public static void found(String name, BlockPos middle, int houses, int wide) { FOUND.put(name, new Town(middle, Village.size(houses), Math.clamp(wide, 24, 48))); }
+
+	private static boolean visited(ServerLevel level, BlockPos middle) { return level.isPositionEntityTicking(middle) && level.players().stream().anyMatch(p -> p.distanceToSqr(middle.getX(), p.getY(), middle.getZ()) < 96 * 96); }
+
+	/** People move into villages that have none yet, or too few from an older world, once somebody is near and can meet them. */
 	private static void settle(MinecraftServer server) {
 		ServerLevel level = server.overworld();
-		for (Map.Entry<String, BlockPos> e : List.copyOf(FOUND.entrySet())) {
-			if (VILLAGES.get(server).contains(e.getKey())) { FOUND.remove(e.getKey()); continue; }
-			BlockPos middle = e.getValue();
-			if (!level.isPositionEntityTicking(middle) || level.players().stream().noneMatch(p -> p.distanceToSqr(middle.getX(), p.getY(), middle.getZ()) < 96 * 96)) continue;
-			if (people(level, middle, 1 + level.random.nextInt(3)).isEmpty()) continue;
+		for (Map.Entry<String, Town> e : List.copyOf(FOUND.entrySet())) {
+			if (TOWNS.get(server).containsKey(e.getKey())) { FOUND.remove(e.getKey()); continue; }
+			Town v = e.getValue();
+			if (!visited(level, v.middle)) continue;
+			fill(level, v.middle, v.wide, v.people);
+			int there = belong(server, v.middle).size();
+			if (there == 0) continue;
 			FOUND.remove(e.getKey());
+			Map<String, Town> towns = new HashMap<>(TOWNS.get(server));
+			// If there was not room for all of them it stays at that.
+			towns.put(e.getKey(), new Town(v.middle, Math.min(there, v.people), v.wide));
+			TOWNS.set(server, Map.copyOf(towns));
+			if (VILLAGES.get(server).contains(e.getKey())) continue;
 			List<String> known = new ArrayList<>(VILLAGES.get(server));
 			known.add(e.getKey());
 			VILLAGES.set(server, List.copyOf(known));
 		}
 	}
 
-	/** Finds places by the road around the middle of a village and lets so many people live there. */
-	public static List<Person> people(ServerLevel level, BlockPos middle, int count) {
+	/** Somebody has moved away with a player some days ago: a new one takes the free place. */
+	private static void refill(MinecraftServer server) {
+		for (Town v : TOWNS.get(server).values()) if (visited(server.overworld(), v.middle)) fill(server.overworld(), v.middle, v.wide, v.people);
+	}
+
+	/** Who belongs to the village around a place. Two villages are never nearer than 128 blocks. */
+	private static List<Person> belong(MinecraftServer server, BlockPos middle) {
+		long now = Clock.now(server);
+		return PEOPLE.get(server).values().stream().filter(p -> p.belongs(now) && p.village().dimension() == Level.OVERWORLD && Math.abs(p.village().pos().getX() - middle.getX()) < 64 && Math.abs(p.village().pos().getZ() - middle.getZ()) < 64).toList();
+	}
+
+	/** Lets new people move into a village until so many belong there, each with a place and if possible a trade of their own. Nobody who is there already is touched. Returns the new ones. */
+	public static List<Person> fill(ServerLevel level, BlockPos middle, int wide, int most) {
+		List<Person> there = belong(level.getServer(), middle), all = new ArrayList<>();
+		if (there.size() >= most) return all;
 		BlockPos ground = middle.atY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle.getX(), middle.getZ()));
-		List<Person> all = new ArrayList<>();
-		List<BlockPos> taken = new ArrayList<>();
-		int first = level.random.nextInt(Trade.values().length);
-		for (int i = 0; i < count; i++) {
-			BlockPos spot = Spots.byTheRoad(level, ground, taken, level.random);
+		List<BlockPos> taken = new ArrayList<>(there.stream().map(p -> p.village().pos()).toList());
+		for (Trade t : Village.trades(there.stream().map(Person::trade).toList(), most - there.size(), new java.util.Random(level.random.nextLong()))) {
+			BlockPos spot = Spots.inTheVillage(level, ground, wide, taken, t, level.random);
 			if (spot == null) continue;
 			taken.add(spot);
-			// Steps of one through the list: never two of the same trade in one village.
-			all.add(join(level.getServer(), GlobalPos.of(level.dimension(), spot), Trade.of(first + i), level.random));
+			all.add(join(level.getServer(), GlobalPos.of(level.dimension(), spot), t, level.random));
 		}
 		return all;
 	}
+
+	/** So many new people around the middle of a village, whoever lives there already. */
+	public static List<Person> people(ServerLevel level, BlockPos middle, int count) { return fill(level, middle, 28, belong(level.getServer(), middle).size() + count); }
 }

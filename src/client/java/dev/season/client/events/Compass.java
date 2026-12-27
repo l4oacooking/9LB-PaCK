@@ -27,9 +27,9 @@ final class Compass {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer p = mc.player;
 		Events.Now now = Current.now;
-		// A race or a tournament has the place at the top.
-		if (p == null || Current.hidden || TopEdge.taken() > 0 || !now.place() || mc.level.dimension() != Level.OVERWORLD || mc.getDebugOverlay().showDebugScreen()) return;
-		int x = (g.guiWidth() - W) / 2, y = 4, mid = x + W / 2;
+		// A race or a tournament has the place at the top. Minecraft's own bars only push it down.
+		if (p == null || Current.hidden || TopEdge.others() > 0 || !now.place() || mc.level.dimension() != Level.OVERWORLD || mc.getDebugOverlay().showDebugScreen()) return;
+		int x = (g.guiWidth() - W) / 2, y = 4 + TopEdge.bars(), mid = x + W / 2;
 		double yaw = p.getViewYRot(partial), px = p.getX(), pz = p.getZ(), tx = now.at().getX() + .5, tz = now.at().getZ() + .5;
 		g.fill(x + 2, y + 2, x + W + 1, y + H + 2, 0x50000000);
 		Theme.chip(g, x, y, W, H, Theme.WALNUT_DARK);

@@ -11,11 +11,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.world.item.ItemStack;
 
-/** One stall: what it has, and a compass that leads there. */
+/** One thing for sale: what it costs, and a compass that leads there. */
 final class StallPage extends MarketPage {
 	private final GlobalPos at;
 
-	StallPage(GlobalPos at) { super("Stall"); this.at = at; }
+	StallPage(GlobalPos at) { super("For sale"); this.at = at; }
 
 	@Override protected void back() { minecraft.setScreen(new MarketApp()); }
 
@@ -30,13 +30,13 @@ final class StallPage extends MarketPage {
 	@Override protected void draw(GuiGraphics g, int mouseX, int mouseY, float partial) {
 		if (waiting(g)) return;
 		Stalls.Entry e = entry();
-		if (e == null) { Theme.paragraph(g, "This stall is not there any more.", cx + 4, cy + 20, cw - 8, Theme.DIM); return; }
+		if (e == null) { Theme.paragraph(g, "This is not there any more.", cx + 4, cy + 20, cw - 8, Theme.DIM); return; }
 		ItemStack kind = e.kind();
 		Theme.card(g, cx, cy, cw, 72, false);
 		Theme.chip(g, cx + 6, cy + 10, 52, 52, 0xff0d0906);
 		if (!kind.isEmpty()) MarketData.item(g, kind, cx + 8, cy + 12, 3);
 		int x = cx + 66, w = cw - 72, y = cy + 8;
-		Theme.text(g, kind.isEmpty() ? "Empty stall" : Goods.name(kind, e.deal().set() ? e.amount() : 1), x, y, w, Theme.TEXT);
+		Theme.text(g, kind.isEmpty() ? "Empty" : Goods.name(kind, e.deal().set() ? e.amount() : 1), x, y, w, Theme.TEXT);
 		if (e.deal().set()) {
 			Theme.big(g, Money.text(e.price()), x, y + 13, 1.5f, Theme.BRASS_LIGHT);
 			if (e.amount() > 1) Theme.text(g, MarketData.cents(e.deal().each()) + " for one piece", x, y + 30, w, Theme.DIM);
@@ -50,7 +50,7 @@ final class StallPage extends MarketPage {
 		int top = cy + 76;
 		Theme.card(g, cx, top, cw, 24, false);
 		MarketData.face(g, e.owner(), cx + 6, top + 5, 14);
-		Theme.text(g, e.owner().equals(MarketData.me()) ? "Your own stall" : "Sold by " + MarketData.state.name(e.owner()), cx + 26, top + 8, cw - 32, Theme.TEXT);
+		Theme.text(g, e.owner().equals(MarketData.me()) ? "You sell this" : "Sold by " + MarketData.state.name(e.owner()), cx + 26, top + 8, cw - 32, Theme.TEXT);
 
 		top += 28;
 		Theme.card(g, cx, top, cw, Math.min(64, cy + ch - top), false);

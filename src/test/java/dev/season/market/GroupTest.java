@@ -56,6 +56,7 @@ class GroupTest {
 	@Test void thingsOfOtherModsAreFree() {
 		assertEquals(Optional.empty(), Group.of("groovebox:oak_table"));
 		assertEquals(Optional.empty(), Group.of("season:market_stall"));
+		assertEquals(Optional.empty(), Group.of("season:market_display"));
 	}
 
 	@Test void everyGroupShowsThingsOfItsOwn() {

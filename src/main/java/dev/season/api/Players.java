@@ -1,7 +1,6 @@
 package dev.season.api;
 
 import com.mojang.serialization.Codec;
-import dev.season.Season;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +13,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 
 /** Everybody who has ever played here, also while they are away. */
 public final class Players {
@@ -37,10 +35,7 @@ public final class Players {
 				more.put(player.getUUID(), name);
 				NAMES.set(server, Map.copyOf(more));
 			}
-			if (first) {
-				Give.to(player, new ItemStack(Season.PHONE));
-				FIRST.forEach(c -> c.accept(player));
-			}
+			if (first) FIRST.forEach(c -> c.accept(player));
 			JOIN.forEach(c -> c.accept(player));
 		});
 		// Fabric may call this from the network's thread when a connection breaks off. While the server stops, handing it over would run it right there, next to the thread that is saving everything anyway.

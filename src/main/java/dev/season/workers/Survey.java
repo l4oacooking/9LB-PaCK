@@ -1,6 +1,5 @@
 package dev.season.workers;
 
-import dev.season.api.Prices;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

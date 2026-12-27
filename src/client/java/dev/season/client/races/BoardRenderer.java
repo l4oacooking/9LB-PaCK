@@ -48,8 +48,9 @@ final class BoardRenderer implements BlockEntityRenderer<BoardEntity, BoardRende
 		s.front = be.getBlockState().getValue(BoardBlock.WALL) ? 14 : 7;
 		BoardEntity.Text t = be.text();
 		List<Line> all = new ArrayList<>();
+		// The brass plate stands out from the slate, by 14 - 12.75 in tools/art/races.cjs.
 		Line title = line(t.name().isEmpty() ? "RACE TRACK" : t.name(), 16, 27.5f, .32f, 23, 0, ENGRAVED);
-		all.add(new Line(title.text, title.x, title.y, title.scale, 0, 1.02f, title.color));
+		all.add(new Line(title.text, title.x, title.y, title.scale, 0, 1.27f, title.color));
 		if (t.name().isEmpty()) { all.add(line("Right-click this board", 16, 16, .22f, 24, 0, SOFT)); all.add(line("with a track book", 16, 13, .22f, 24, 0, SOFT)); }
 		else if (t.rows().isEmpty()) { all.add(line(t.below(), 16, 22, .19f, 25, 0, SOFT)); all.add(line("No times yet.", 16, 14.5f, .26f, 24, 0, CHALK)); all.add(line("Be the first one!", 16, 11.3f, .22f, 24, 0, SOFT)); }
 		else {

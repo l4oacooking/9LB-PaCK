@@ -15,10 +15,14 @@ import net.minecraft.world.level.block.Blocks;
 final class Duel implements Game {
 	private final String id;
 	private final Field field;
+	private final int min;
+	private final long cost;
 	/** The round only finishes building when this says so, for tests that need the very last moment before people go in. */
 	BooleanSupplier ready = () -> true;
 
-	Duel(String id, Field field) { this.id = id; this.field = field; }
+	Duel(String id, Field field) { this(id, field, 2, 0); }
+	/** A big one, that also starts by itself. */
+	Duel(String id, Field field, int min, long cost) { this.id = id; this.field = field; this.min = min; this.cost = cost; }
 
 	@Override public String id() { return id; }
 	@Override public String title() { return "Duel"; }
@@ -26,6 +30,8 @@ final class Duel implements Game {
 	@Override public ItemStack icon() { return ItemStack.EMPTY; }
 	@Override public Field field() { return field; }
 	@Override public Items items() { return Items.CHOICE; }
+	@Override public int minPlayers() { return min; }
+	@Override public long cost() { return cost; }
 	@Override public int radius(int players) { return 16; }
 
 	@Override public Round start(Match m) {

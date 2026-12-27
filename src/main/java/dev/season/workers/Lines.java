@@ -9,9 +9,17 @@ public final class Lines {
 	public static final int LONGEST = 84;
 
 	public enum When { HELLO, HELLO_FRIEND, SIDE_DIG, SIDE_GOODS, ASK_CORNERS, OFFER, LOWER, NO, LAUGHED, LAUGHED_LOWER, FLOOR, LAST_YES, LAST_NO, ANGRY, DONE, REFUSES,
-		DEAL, NO_MONEY, CHANGED, BUSY, WORKING, AWAY, BACK, THANKS, STOPPED, HIT, STICK, COMING, NOTHING, TOO_LONG, TREASURE }
+		DEAL, DEAL_GOODS, NO_MONEY, CHANGED, BUSY, WORKING, FETCHING, HERE, STOPPED, HIT, STICK, CALLED, NOTHING, TOO_LONG, TREASURE,
+		COMES, ON_THE_WAY, STAYS, NOT_HERE, GOES_BACK }
+
+	private static final Set<String> MEN = Set.of("Bruno", "Otto", "Gus", "Boris", "Pavel", "Alfie", "Hugo", "Tibor", "Magnus", "Lars", "Yusuf", "Hamid", "Zeki", "Basil", "Enzo", "Ivo", "Rufus", "Anton", "Karim", "Milo", "Sven",
+			"Imran", "Bilal", "Tariq", "Asif", "Rashid", "Faisal", "Nadeem", "Usman", "Waqar", "Iqbal", "Kamran", "Saleem", "Junaid", "Hassan", "Zahid", "Adeel", "Farhan", "Shahid", "Jamal", "Rafiq", "Latif", "Murad"),
+		WOMEN = Set.of("Hilda", "Marta", "Nell", "Ingrid", "Rosa", "Greta", "Olga", "Wilma", "Edda", "Fatma", "Salma", "Minna", "Petra", "Lotte", "Tilda", "Berta", "Layla", "Dora", "Agnes",
+			"Ayesha", "Zainab", "Sana", "Nadia", "Amina", "Rabia", "Hina", "Bushra", "Saima", "Noor", "Farah", "Samina", "Asma", "Kiran", "Shazia", "Nasreen", "Parveen", "Tahira", "Uzma", "Mariam");
 
 	private Lines() {}
+
+	static boolean woman(String name) { return WOMEN.contains(name); }
 
 	/** @param name what {@code %s} in the line becomes: a player or a thing */
 	public static String say(When when, RandomGenerator r, String name) {
@@ -22,10 +30,10 @@ public final class Lines {
 
 	/** Names for the people, and enough of them that two in one village never share one. */
 	public static String name(RandomGenerator r, Set<String> taken) {
-		TreeSet<String> free = new TreeSet<>(java.util.List.of("Bruno", "Hilda", "Otto", "Marta", "Gus", "Nell", "Boris", "Ingrid", "Pavel", "Rosa", "Alfie", "Greta", "Hugo", "Olga", "Tibor", "Wilma",
-			"Magnus", "Edda", "Lars", "Fatma", "Yusuf", "Salma", "Hamid", "Zeki", "Basil", "Minna", "Enzo", "Petra", "Ivo", "Lotte", "Rufus", "Tilda", "Anton", "Berta", "Karim", "Layla", "Milo", "Dora", "Sven", "Agnes"));
+		TreeSet<String> free = new TreeSet<>(MEN);
+		free.addAll(WOMEN);
 		free.removeAll(taken);
-		if (free.isEmpty()) return "Bruno the " + (taken.size() + 1) + "th";
+		if (free.isEmpty()) return "Bruno No. " + (taken.size() + 1);
 		return free.stream().skip(r.nextInt(free.size())).findFirst().orElseThrow();
 	}
 
@@ -50,20 +58,25 @@ public final class Lines {
 			case DONE -> new String[] { "That's it. Go and dig it with a spoon.", "I am done with you. Come back in two days, with cake.", "We are finished! I would rather talk to a creeper." };
 			case REFUSES -> new String[] { "No. I am looking at that cloud.", "I don't know you. I don't want to know you.", "Talk to my shovel." };
 			case DEAL -> new String[] { "Deal! I'm on my way.", "Shake on it. Consider it done.", "Money first, sweat second. Perfect.", "Good. You won't even know I was there. You will." };
+			case DEAL_GOODS -> new String[] { "Deal! Go and do your thing, I do mine.", "Shake on it. It will find your pockets.", "Money first, sweat second. Perfect.", "Good. No need to wait for me, just keep your pockets open." };
 			case NO_MONEY -> new String[] { "I don't take promises. You don't have that much.", "Your pocket says no." };
 			case CHANGED -> new String[] { "Wait, something changed. Here is the new price.", "Things look different now. Have a look at the price again." };
 			case BUSY -> new String[] { "Not now, I'm working for %s.", "%s was faster than you. Later." };
 			case WORKING -> new String[] { "Looks good, doesn't it? Mind your feet.", "I'm getting there. Digging, not flying.", "If you find a boot in there, it's mine." };
-			case AWAY -> new String[] { "On my way.", "I'm already gone. This is my shadow." };
-			case BACK -> new String[] { "Here I am, and here is your %s. Heavy stuff.", "Your %s. Count it, I did. Twice.", "I kept your %s warm for you." };
-			case THANKS -> new String[] { "A pleasure. Tell your friends. The rich ones.", "Any time. Well, not any time.", "There. My back sends its regards." };
+			case FETCHING -> new String[] { "I'm on it. Go and do something useful meanwhile.", "It doesn't get faster if you watch.", "Nearly there. Well, not nearly. But there." };
+			case HERE -> new String[] { "There you go, straight into your pockets.", "Done. Count it, I did. Twice.", "All yours. Tell your friends. The rich ones." };
 			case STOPPED -> new String[] { "As you like. Here is the rest of your money.", "Fine, half a hole is also a hole." };
-			case HIT -> new String[] { "Ow! What is wrong with you?", "Hey! I have a union!", "That's it, I'm taking a walk." };
+			case HIT -> new String[] { "Ow! What is wrong with you?", "Hey! I have a union!", "That's it, I'm not talking to you." };
 			case STICK -> new String[] { "Here, my stick. Two corners, please. I want it back. One day.", "Touch two corners with it. Not my corners." };
-			case COMING -> new String[] { "You waved the stick. Here I am.", "I was asleep. This had better be a big hole." };
+			case CALLED -> new String[] { "You waved the stick? I'm listening.", "I can hear you from here. No need to shout.", "I was asleep. This had better be a big hole." };
 			case NOTHING -> new String[] { "There is nothing in there. I can dig nothing, but not cheaply.", "I see only air and things I don't touch." };
 			case TOO_LONG -> new String[] { "That takes longer than ten days. I'd miss my own birthday.", "Too big. Ten days is the longest I stay away from home." };
 			case TREASURE -> new String[] { "I don't do treasure. Treasure gets people hurt." };
+			case COMES -> new String[] { "Gladly. You go first, I'm right behind you.", "Good, I have my tools. Lead the way." };
+			case ON_THE_WAY -> new String[] { "I'm right behind you.", "Just tell me where I should stay.", "Still with you. How far is it?" };
+			case STAYS -> new String[] { "A nice place. I'll stay here.", "Good, I live here now. Tell me when there is work." };
+			case NOT_HERE -> new String[] { "I can't stay on this spot. Let's find another one." };
+			case GOES_BACK -> new String[] { "Then I'm off to my village. Thank you for having me.", "Good. You know where to find me." };
 		};
 	}
 }

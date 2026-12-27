@@ -1,6 +1,6 @@
 package dev.season.workers;
 
-/** What somebody is by trade. Everybody does every job, but their favourite work costs less. Each trade has a look of its own, in this order. */
+/** What somebody is by trade. Everybody does every job, but their favourite work costs less. One sees it by the tool in the hand. */
 public enum Trade {
 	MINER("Miner", "digging", "iron_pickaxe"), LUMBERJACK("Lumberjack", "wood", "iron_axe"), GARDENER("Gardener", "flowers and plants", "iron_hoe"),
 	NAVVY("Digger", "sand and earth", "iron_shovel"), SHEPHERD("Shepherd", "wool and crops", "shears"), MASON("Mason", "stone", "stone_pickaxe");

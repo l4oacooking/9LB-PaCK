@@ -24,9 +24,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** Puts the exhibit on its stand and engraves the brass plate. Numbers are pixels of the models in tools/art/museum.cjs. */
 final class StandRenderer implements BlockEntityRenderer<StandEntity, StandRenderer.State> {
-	/** Where a plate is: its middle, its front, and its size. */
+	/** Where a plate is: its middle, its front, and the room inside its edge and screws. */
 	private record Place(float y, float z, float w, float h) {}
-	private static final Place PEDESTAL = new Place(8, 2.5f, 8.4f, 5.2f), CASE = new Place(2.5f, .1f, 10.4f, 3), FRAME = new Place(1.5f, 13.1f, 8.4f, 2.2f);
+	private static final Place PEDESTAL = new Place(8, 2.5f, 7, 4.6f), CASE = new Place(2.5f, .1f, 8.6f, 2.3f), FRAME = new Place(1.5f, 13.1f, 7, 1.9f);
 	/** Cut into the brass, so dark. */
 	private static final int CUT = 0xff33210c, CUT_SOFT = 0xff5d431a;
 

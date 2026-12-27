@@ -1,107 +1,130 @@
-// The six workers with four faces each, their marking stick, the glow on ores they leave behind, and the pictures of their menu.
+// The six workers in shalwar kameez, three people per trade with four moods each, and the clothes in six colours; their marking stick, the glow on ores they leave behind, and the pictures of their menu.
 // Skins are 128x64: a normal player skin on the left half, the extra parts of WorkerModel.java on the right. Keep the numbers the same there.
 module.exports = k => {
 	const { texture, item, text, tone, hex, pick, rnd } = k;
 
 	// ---- people ----
-	const LOOKS = {
-		miner: { skin: '#cf9871', hair: '#3b2a1f', eye: '#5a4030', shirt: '#77838f', legs: '#3f5674', boots: '#3f2c1d', hat: '#d2a035', glove: '#8a6a42' },
-		lumberjack: { skin: '#e3b08a', hair: '#8f4d25', eye: '#4c7a55', shirt: '#b03c2d', legs: '#4c4338', boots: '#5a3c22', hat: '#41603f', glove: '#7a5230' },
-		gardener: { skin: '#dba57d', hair: '#a9572b', eye: '#5b8a4a', shirt: '#eadfc4', legs: '#6b5138', boots: '#466a49', hat: '#dfbf6c', glove: '#c9b184' },
-		navvy: { skin: '#b97a53', hair: '#2f221a', eye: '#3f3226', shirt: '#d9d0bb', legs: '#655a47', boots: '#4a3522', hat: '#736a59', glove: '#6e4b2c' },
-		shepherd: { skin: '#e8c09f', hair: '#d9d3c7', eye: '#5a86a8', shirt: '#55738f', legs: '#6d6355', boots: '#4d3a28', hat: '#6a5139', glove: '#a58a63' },
-		mason: { skin: '#835437', hair: '#1f1814', eye: '#33241a', shirt: '#95918a', legs: '#6f6c67', boots: '#443a31', hat: '#e2dbca', glove: '#a08e78' },
-	};
-	/** The six sides of a box in the picture, the way the game unfolds it. */
+	// Built like the players of the game and drawn in the same manner: few tones, calm patches instead of grain, one row of eyes. One picture is the person (skin, hair, mood), a second one with the clothes lies over it.
+	// Everybody wears a shalwar kameez, as the user wished: a long plain shirt with slits at the sides, loose trousers of the same cloth, black sandals.
+	/** Darker tones get cooler, lighter ones warmer, as if there were a sky. */
+	const sh = (c, s) => { const [r, g, b] = Array.isArray(c) ? c : hex(c), m = 1 + s * (s < 0 ? .085 : .06); return [r * m * (1 + s * .008), g * m, b * m * (1 - s * .012), 255]; };
+	const mix = (a, b, t) => { const x = Array.isArray(a) ? a : hex(a), y = Array.isArray(b) ? b : hex(b); return x.map((v, i) => v + (y[i] - v) * t); };
+	/** The six sides of a box in the picture, the way the game unfolds it. The right side begins at the back, the left one at the front. */
 	const sides = (u, v, w, h, d) => ({ right: [u, v + d, d, h], front: [u + d, v + d, w, h], left: [u + d + w, v + d, d, h], back: [u + 2 * d + w, v + d, w, h], top: [u + d, v, w, d], bottom: [u + d + w, v, w, d] });
 	/** Paints a box: paint(x, y, side, w, h) gives a colour or nothing. */
 	const box = (g, b, paint) => { for (const [n, [x, y, w, h]] of Object.entries(sides(...b))) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = paint(i, j, n, w, h); if (c) g.set(x + i, y + j, c); } };
-	/** Cloth: lighter on top, darker towards the hem and at the sides, with soft folds. */
-	const cloth = (h, s = 0) => { const fold = [...Array(12)].map(() => pick([0, 0, -1, 1, 0])); return (i, j, n, w, hh) => tone(h, s + (n == 'top' ? 2 : n == 'bottom' ? -4 : 1 - j * 3 / hh) + (n == 'back' ? -.5 : 0) + (n == 'right' || n == 'left' ? -.8 : 0) + fold[(i * 3 + (n == 'back' ? 5 : 0)) % 12] * .7 + (rnd() < .16 ? pick([-1, 1]) : 0)); };
-	const HEAD = [0, 0, 8, 8, 8], HAIR = [32, 0, 8, 8, 8], BODY = [16, 16, 8, 12, 4], JACKET = [16, 32, 8, 12, 4], ARMS = [[40, 16, 4, 12, 4], [32, 48, 4, 12, 4]], SLEEVES = [[40, 32, 4, 12, 4], [48, 48, 4, 12, 4]], LEGS = [[0, 16, 4, 12, 4], [16, 48, 4, 12, 4]], PANTS = [[0, 32, 4, 12, 4], [0, 48, 4, 12, 4]];
-	const BRIM = [64, 0, 12, 1, 12], CROWN = [64, 13, 8, 3, 8], PEAK = [96, 18, 8, 1, 4], LAMP = [96, 13, 3, 3, 2], NOSE = [112, 0, 2, 2, 1], BEARD = [64, 25, 8, 5, 1], BRAID = [110, 32, 2, 6, 2], SCARF = [64, 48, 9, 2, 5], POUCH = [96, 38, 2, 4, 3], SACK = [64, 32, 9, 10, 6], KNOT = [96, 32, 3, 2, 3];
+	/** Paints one side from rows of letters. pal[letter] is a colour or (x, y, side, w, h) => colour; a dot leaves what is there. */
+	const rows = (g, b, side, list, pal, y0 = 0) => { const [x, y, w, h] = sides(...b)[side]; list.forEach((r, j) => [...r].slice(0, w).forEach((c, i) => { if (c != '.') g.set(x + i, y + y0 + j, typeof pal[c] == 'function' ? pal[c](i, y0 + j, side, w, h) : pal[c]); })); };
+	const flip = list => list.map(r => [...r].reverse().join('')), both = (g, b, list, pal, y0) => { rows(g, b, 'right', list, pal, y0); rows(g, b, 'left', flip(list), pal, y0); };
+	// Keep these numbers the same as in WorkerModel.java. The left half is a normal player skin.
+	const HEAD = [0, 0, 8, 8, 8], HAIR = [32, 0, 8, 8, 8], BODY = [16, 16, 8, 12, 4], SHIRT = [16, 32, 8, 12, 4], ARMS = [[40, 16, 4, 12, 4], [32, 48, 4, 12, 4]], SLEEVES = [[40, 32, 4, 12, 4], [48, 48, 4, 12, 4]], LEGS = [[0, 16, 4, 12, 4], [16, 48, 4, 12, 4]], PANTS = [[0, 32, 4, 12, 4], [0, 48, 4, 12, 4]];
+	const FRONT = [64, 0, 8, 7, 2], BACK = [84, 0, 8, 7, 2], COLLAR = [104, 0, 6, 1, 6], BUN = [64, 10, 4, 4, 3], BRAID = [78, 10, 2, 9, 2], MANE = [86, 10, 8, 4, 1], POUCH = [104, 7, 3, 3, 2], SACK = [64, 32, 9, 10, 6], KNOT = [96, 32, 3, 2, 3];
+	/** Its own dice for every picture that belongs together: the hair must not change with the mood. */
+	const dice = name => { let s = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7); return k => (s = s * 16807 % 2147483647) % k; };
 
-	const face = (g, look, mood, L) => {
-		const skin = mood == 'angry' ? tone(L.skin, 0).map((c, i) => i == 0 ? Math.min(255, c * 1.07) : i < 3 ? c * .86 : c) : hex(L.skin), at = (x, y, c) => g.set(8 + x, 8 + y, c), brow = tone(L.hair, look == 'shepherd' ? -3 : -1), dark = tone(skin, -6), bearded = look == 'lumberjack' || look == 'shepherd';
-		box(g, HEAD, (i, j, n) => tone(skin, n == 'bottom' ? -5 : (n == 'front' ? (i == 0 || i == 7 ? -1 : 0) : -1.2) + (j > 5 ? -1 : j < 2 ? 1 : 0) + (rnd() < .12 ? -.6 : 0)));
-		// Hair at the sides and the back, short in front of the ears.
-		box(g, HEAD, (i, j, n) => { const low = n == 'back' ? 6 : n == 'right' ? (i < 3 ? 6 : i < 6 ? 4 : 3) : n == 'left' ? (i > 4 ? 6 : i > 1 ? 4 : 3) : n == 'front' ? 2 : n == 'top' ? 9 : 0; return j < low ? tone(L.hair, pick([0, -1, 1, -2, 0]) - (j > 4 ? 1 : 0)) : 0; });
-		g.set(2, 12, tone(skin, -3)); g.set(20, 12, tone(skin, -3));
-		// Eyes, brows, mouth and cheeks are what a mood changes.
-		const white = '#f4efe4', lid = tone(skin, -3);
-		at(1, 4, mood == 'annoyed' ? lid : white); at(2, 4, tone(L.eye, mood == 'annoyed' ? -4 : 0)); at(5, 4, tone(L.eye, mood == 'annoyed' ? -4 : 0)); at(6, 4, mood == 'annoyed' ? lid : white);
-		if (mood == 'happy') { [1, 2, 5, 6].forEach(x => at(x, 2, tone(L.hair, 0))); at(1, 3, brow); at(2, 2, brow); at(5, 2, brow); at(6, 3, brow); at(1, 5, '#e08f78'); at(6, 5, '#e08f78'); }
+	// Three of each trade, in the order of Face.java: a man with a beard, a woman, a younger man.
+	const PEOPLE = {
+		miner: [{ skin: '#ba8461', hair: '#57504a', eye: '#4a3423', cut: 'part', beard: 'moustache' }, { skin: '#c08a66', hair: '#2f2421', eye: '#5b3d25', cut: 'bun' }, { skin: '#a87350', hair: '#2a211e', eye: '#3b291d', cut: 'crop' }],
+		lumberjack: [{ skin: '#c9946f', hair: '#523a2c', eye: '#59703f', cut: 'wavy', beard: 'full' }, { skin: '#d9a67f', hair: '#5a3e2f', eye: '#6b4a2a', cut: 'braid' }, { skin: '#8f5f42', hair: '#282020', eye: '#33241a', cut: 'curls' }],
+		gardener: [{ skin: '#a5714e', hair: '#bab4aa', eye: '#463221', cut: 'bald', beard: 'short' }, { skin: '#8c5c40', hair: '#2f2320', eye: '#392718', cut: 'long' }, { skin: '#d3a07a', hair: '#45301f', eye: '#5d7a55', cut: 'wavy' }],
+		navvy: [{ skin: '#8c5d41', hair: '#2d2523', eye: '#33241a', cut: 'crop', beard: 'short' }, { skin: '#e0b08a', hair: '#684939', eye: '#55748a', cut: 'bun' }, { skin: '#be8862', hair: '#352824', eye: '#4a3322', cut: 'part', beard: 'thin' }],
+		shepherd: [{ skin: '#c58f6a', hair: '#e0dbd1', eye: '#54707f', cut: 'part', beard: 'full' }, { skin: '#b47d5a', hair: '#3d2b22', eye: '#4a3220', cut: 'braid' }, { skin: '#e0ae88', hair: '#775541', eye: '#5c7f6a', cut: 'curls' }],
+		mason: [{ skin: '#d0a07c', hair: '#7b746d', eye: '#5a4630', cut: 'bald', beard: 'stubble' }, { skin: '#a26e4c', hair: '#544b46', eye: '#3f2c1e', cut: 'long' }, { skin: '#7a4e36', hair: '#231c1b', eye: '#2c1f17', cut: 'crop', beard: 'thin' }],
+	};
+	const F8 = 'hhhhhhhh', all = n => Array(n).fill(F8);
+	// f, s, b, t: front, right side, back and top on the head itself; capitals: the layer that stands off a little.
+	const CUTS = {
+		crop: { f: [F8, F8, 'h......h', 'h......h'], s: [F8, F8, F8, 'hhhhh..h', 'hhhh...h', 'hhh.....'], b: [...all(6), '.hhhhhh.'], F: [F8], S: [F8, 'hhhhhhh.'], B: [F8, F8, F8], T: all(8) },
+		part: { f: [F8, F8, 'hhhhh..h', 'hh.....h'], s: [F8, F8, F8, 'hhhhh.hh', 'hhhh...h', 'hhh.....'], b: [...all(6), '.hhhhhh.'], F: [F8, 'hhhhhh.h', 'hhhh....'], S: [F8, F8, 'hhhhhhhh', 'hhhh....'], B: [...all(4), '.hhhhhh.'], T: ['hhhhhdhh', 'hhhhhdhh', 'hhhhhdhh', 'hhhhhdhh', 'hhhhhdhh', 'hhhhhhhh', F8, F8] },
+		wavy: { f: [F8, F8, 'hhh.hhhh', 'h.....hh'], s: [F8, F8, F8, 'hhhhhhhh', 'hhhh...h', 'hhhh....', 'hh......'], b: [...all(7), '.hh.hh..'], F: [F8, F8, 'hh.h.hhh', 'h......h'], S: [F8, F8, F8, 'hhhhhh.h', 'hhhh....', 'hh.h....'], B: [...all(6), 'h.hh.hh.'], T: all(8) },
+		curls: { f: [F8, F8, 'hhhhhhhh', 'h......h'], s: [F8, F8, F8, 'hhhhhhhh', 'hhhh...h', 'hhhh....', 'hh......'], b: all(7), F: [F8, F8, 'h.hh.h.h'], S: [F8, F8, F8, 'hhhhh.h.', 'h.hh....'], B: [...all(5), '.hh.hh.h'], T: all(8) },
+		bald: { f: ['........', '........', 'h......h', 'h......h'], s: ['hhh.....', 'hhhhh...', 'hhhhhhhh', 'hhhhh..h', 'hhhh...h', 'hhh.....'], b: [...all(6), '.hhhhhh.'], F: [], S: ['........', 'hhh.....', 'hhhhhh..', 'hhhh....', 'hhhh....'], B: ['........', '.hhhhhh.', F8, F8, F8], t: ['hhhhhhhh', 'hhhhhhhh', '.hhhhhh.', '........', '........', '........', '........', '........'], T: [] },
+		long: { f: [F8, F8, 'hhh..hhh', 'hh....hh', 'h......h', 'h......h', 'h......h', 'h......h'], s: all(8), b: all(8), F: [F8, F8, 'hh....hh', 'h......h', 'h......h', 'h......h', 'h......h', 'h......h'], S: [...all(6), 'hhhhhhh.', 'hhhhhhh.'], B: all(8), T: ['hhhddhhh', 'hhhddhhh', 'hhhddhhh', 'hhhddhhh', 'hhhddhhh', F8, F8, F8].reverse() },
+		bun: { f: [F8, F8, 'hhh..hhh', 'h......h'], s: [F8, F8, F8, F8, 'hhhh...h', 'hhhh....', 'hh......'], b: all(7), F: [F8, 'hhh..hhh', 'h......h'], S: [F8, F8, F8, 'hhhhh...', 'hhh.....'], B: [...all(5), '.hhhhhh.'], T: ['hhhddhhh', 'hhhddhhh', 'hhhddhhh', 'hhhddhhh', F8, F8, F8, F8].reverse() },
+		braid: { f: [F8, F8, 'hhhh..hh', 'hh.....h', 'h......h'], s: [F8, F8, F8, F8, 'hhhhh..h', 'hhhh...h', 'hhhh....', '.hh.....'], b: all(8), F: [F8, 'hhhhh.hh', 'hhh....h', 'h......h'], S: [F8, F8, F8, 'hhhhhh.h', 'hhhh....', 'hhh.....'], B: [...all(7), '.hhhhhh.'], T: ['hhhhhdhh', 'hhhhhdhh', 'hhhhhdhh', 'hhhhhdhh', F8, F8, F8, F8].reverse() },
+	};
+	const ENDINGS = ['', '_b', '_c'], MOODS = ['happy', 'calm', 'annoyed', 'angry'];
+
+	const person = (g, trade, n, mood) => {
+		const L = PEOPLE[trade][n], C = CUTS[L.cut], die = dice(trade + n), woman = n == 1, grid = {};
+		// Skin: warm on the forehead, a little deeper at the jaw and at the edges.
+		const skin = (i, j, n, w, h) => sh(L.skin, (n == 'top' ? .8 : n == 'bottom' ? -3 : .7 - j / (h - 1) * 1.5) + (n == 'front' ? (i == 0 || i == w - 1 ? -.7 : 0) : -.7) + ((grid[n + i + j] ??= die(9)) == 0 ? -.45 : 0));
+		// Hair: strands from the crown down, with a band of light where it bends.
+		const strand = [...Array(16)].map(() => [-1, 0, .7, -.5, .4][die(5)]), hair = up => (i, j, n) => L.cut == 'curls' ? sh(L.hair, up + ((i + (j >> 1 & 1)) >> 1 & 1 ^ j >> 1 & 1 ? -1.5 : .9) + ((i + j) % 2 ? .4 : 0) + (n == 'top' ? .8 : -j * .16)) : sh(L.hair, up + strand[(i + (n == 'back' ? 5 : n == 'left' ? 9 : n == 'top' ? 2 : 0)) % 16] * (n == 'top' ? .7 : 1.1) + (n == 'top' ? 1.2 : j == 1 ? 1.5 : .5 - j * .32));
+		const low = { h: hair(0), d: sh(L.hair, -2.6) }, high = { h: hair(.6), d: sh(L.hair, -2.4) };
+		box(g, HEAD, skin);
+		// Ears.
+		[[4, 0], [5, -1.4]].forEach(([j, s]) => { g.set(4, 8 + j, sh(L.skin, .4 + s)); g.set(5, 8 + j, sh(L.skin, -2)); g.set(19, 8 + j, sh(L.skin, .4 + s)); g.set(18, 8 + j, sh(L.skin, -2)); });
+		rows(g, HEAD, 'top', C.t || all(8), low); rows(g, HEAD, 'front', C.f, low); both(g, HEAD, C.s, low); rows(g, HEAD, 'back', C.b, low);
+		rows(g, HAIR, 'top', C.T, high); rows(g, HAIR, 'front', C.F, high); both(g, HAIR, C.S, high); rows(g, HAIR, 'back', C.B, high);
+
+		const at = (x, y, c) => g.set(8 + x, 8 + y, c), brow = mix(L.hair, L.skin, woman ? .3 : .1), dark = sh(L.skin, -4.5), lip = mix(sh(L.skin, -3.2), '#9a3f38', woman ? .55 : .3), lid = sh(L.skin, -1.8);
+		at(1, 4, '#f3eee6'); at(2, 4, L.eye); at(5, 4, L.eye); at(6, 4, '#f3eee6'); at(3, 4, sh(L.skin, .9)); at(4, 4, sh(L.skin, .5)); at(3, 5, sh(L.skin, -1.3)); at(4, 5, sh(L.skin, -1.6));
 		if (mood == 'calm') [1, 2, 5, 6].forEach(x => at(x, 3, brow));
-		if (mood == 'annoyed') { at(1, 3, brow); at(2, 3, brow); at(5, 2, brow); at(6, 2, brow); at(5, 3, tone(skin, -1)); at(6, 3, tone(skin, -1)); at(2, 5, dark); }
-		if (mood == 'angry') { at(1, 2, brow); at(2, 3, brow); at(5, 3, brow); at(6, 2, brow); at(3, 3, dark); at(4, 3, dark); at(1, 5, '#d4614a'); at(6, 5, '#d4614a'); }
-		box(g, NOSE, (i, j, n) => tone(skin, n == 'top' ? 2 : n == 'bottom' ? -5 : n == 'front' ? (j ? 0 : 2) : -3));
-		const lips = '#8a3b2c', teeth = '#f0e8d8', open = '#4a1a14';
-		const mouth = (x, y) => { if (mood == 'happy') { g.set(x + 2, y, lips); g.set(x + 3, y, teeth); g.set(x + 4, y, teeth); g.set(x + 5, y, lips); g.set(x + 3, y + 1, lips); g.set(x + 4, y + 1, lips); } if (mood == 'calm') { g.set(x + 3, y, lips); g.set(x + 4, y, lips); } if (mood == 'annoyed') { g.set(x + 2, y + 1, lips); g.set(x + 3, y, lips); g.set(x + 4, y, lips); g.set(x + 5, y, lips); } if (mood == 'angry') { g.set(x + 2, y + 1, open); g.set(x + 3, y, open); g.set(x + 4, y, open); g.set(x + 5, y + 1, open); g.set(x + 3, y + 1, teeth); g.set(x + 4, y + 1, teeth); } };
-		if (look == 'navvy' || look == 'miner') for (let i = 0; i < 8; i++) for (let j = 6; j < 8; j++) if ((i + j) % 2 == 0 || j == 7) at(i, j, tone(skin, -3));
-		mouth(8, 14);
-		if (look == 'miner') { [1, 2, 3, 4, 5, 6].forEach(x => at(x, 6, tone(L.hair, pick([0, 1])))); at(1, 7, tone(L.hair, 0)); at(6, 7, tone(L.hair, 0)); if (mood == 'happy') { at(3, 7, teeth); at(4, 7, teeth); } else { at(3, 7, mood == 'calm' ? lips : open); at(4, 7, mood == 'calm' ? lips : open); } at(6, 5, tone(skin, -6)); at(0, 4, tone(skin, -7)); at(1, 1, tone(skin, -6)); }
-		if (look == 'gardener') { [[1, 5], [6, 5], [2, 5]].forEach(([x, y]) => at(x, y, mood == 'angry' ? '#d4614a' : '#e39a7c')); at(5, 5, tone(skin, -2)); at(0, 4, tone(L.hair, 0)); at(7, 4, tone(L.hair, 0)); }
-		if (bearded) { box(g, BEARD, (i, j, n, w) => n == 'front' && ((j == 4 && (i < 2 || i > 5)) || (j == 3 && (i < 1 || i > 6))) ? 0 : tone(L.hair, (n == 'front' ? 1 - j * .8 : -3) + ((i * 7 + j * 3) % 4 == 0 ? -2 : 0) + pick([0, 0, 1, -1]))); [1, 2, 5, 6].forEach(x => at(x, 5, tone(L.hair, x == 1 || x == 6 ? -1 : 1))); [0, 7].forEach(x => { at(x, 4, tone(L.hair, -1)); at(x, 5, tone(L.hair, -2)); }); box(g, HEAD, (i, j, n) => (n == 'right' && i > 4 || n == 'left' && i < 3) && j > 3 ? tone(L.hair, pick([0, -1, -2])) : 0); mouth(65, 27); }
-	};
+		if (mood == 'happy') { [1, 2, 5, 6].forEach(x => at(x, 3, mix(brow, L.skin, .25))); at(1, 5, mix(L.skin, '#d9735c', .33)); at(6, 5, mix(L.skin, '#d9735c', .33)); }
+		if (mood == 'annoyed') { [1, 2, 5, 6].forEach(x => at(x, 3, sh(brow, -.6))); at(1, 4, lid); at(6, 4, lid); at(3, 3, lid); }
+		if (mood == 'angry') { [1, 2, 5, 6].forEach(x => at(x, 3, sh(brow, -1.6))); at(3, 3, dark); at(4, 3, dark); at(1, 5, mix(L.skin, '#c9432f', .32)); at(6, 5, mix(L.skin, '#c9432f', .32)); }
+		// Beards: grey ones are as light as the hair, short ones let the skin through.
+		const thick = { full: 0, short: .16, stubble: .56, moustache: 0, thin: .2 }[L.beard], beard = { b: (i, j, n, w, h) => mix(sh(L.hair, .5 - (j - 4) * .35 + strand[i % 16] * .6), skin(i, j, n, w, h), thick) };
+		if (L.beard == 'full' || L.beard == 'short' || L.beard == 'stubble') { rows(g, HEAD, 'front', ['b......b', 'bbbbbbbb', 'bbbbbbbb'], beard, 5); both(g, HEAD, ['.......b', '.....bbb', '....bbbb'], beard, 5); rows(g, HEAD, 'bottom', ['........', '........', '........', '........', '........', '.bbbbbb.', 'bbbbbbbb', 'bbbbbbbb'], beard); }
+		if (L.beard == 'full') { const b = { b: (i, j) => sh(L.hair, 1 - (j - 5) * .7 + strand[i + 3] * .7) }; rows(g, HAIR, 'front', ['b......b', 'bb....bb', 'bbbbbbbb'], b, 5); both(g, HAIR, ['......bb', '.....bbb', '....bbbb'], b, 5); rows(g, HAIR, 'bottom', ['........', '........', '........', '........', '.bbbbbb.', 'bbbbbbbb', 'bbbbbbbb', 'bbbbbbbb'], b); }
+		if (L.beard == 'moustache') { rows(g, HEAD, 'front', ['.bbbbbb.'], beard, 6); rows(g, HAIR, 'front', ['.bbbbbb.'], { b: i => sh(L.hair, i == 1 || i == 6 ? -.6 : .8) }, 6); }
+		if (L.beard == 'thin') rows(g, HEAD, 'front', ['..bbbb..'], beard, 6);
+		const y = L.beard == 'moustache' || L.beard == 'thin' ? 7 : 6, m = (x, d, c) => at(x, y + d, c);
+		if (mood == 'happy') [2, 3, 4, 5].forEach(x => m(x, 0, x == 2 || x == 5 ? lip : mix(sh(lip, 2.5), '#efe3d6', .3))); else if (mood == 'annoyed') [2, 3, 4].forEach(x => m(x, 0, sh(lip, -.6))); else if (mood == 'angry') { m(3, 0, '#5b221f'); m(4, 0, '#5b221f'); m(2, 0, lip); m(5, 0, lip); } else { m(3, 0, lip); m(4, 0, lip); }
 
-	const clothes = (g, look, L) => {
-		const shirt = look == 'lumberjack' ? (() => { const c = cloth(L.shirt); return (i, j, n, w, h) => { const a = i % 4 == 1, b = j % 4 == 2; return a && b ? tone('#3a1712', 0) : a || b ? tone(L.shirt, -5) : i % 4 == 3 || j % 4 == 0 ? tone(L.shirt, 2) : c(i, j, n, w, h); }; })() : cloth(L.shirt);
-		box(g, BODY, shirt);
-		ARMS.forEach((a, m) => { const rolled = ['navvy', 'miner', 'mason'].includes(look) ? 6 : 9, skin = cloth(L.skin); box(g, a, (i, j, n, w, h) => n == 'bottom' ? tone(L.glove, -2) : n == 'top' || j < rolled ? shirt(i, j, n, w, h) : j > 9 && ['miner', 'lumberjack', 'gardener', 'mason'].includes(look) ? tone(L.glove, j == 10 ? 1 : -1) : tone(L.skin, (n == 'back' ? -2 : 0) + (rnd() < .2 ? -1 : 0) - (j - rolled) * .2)); box(g, SLEEVES[m], (i, j, n) => n != 'top' && n != 'bottom' && (j == rolled - 1 || j == rolled - 2) ? tone(L.shirt, j == rolled - 1 ? -3 : 2) : 0); });
-		const legs = cloth(L.legs), boots = cloth(L.boots);
-		LEGS.forEach((b, m) => { box(g, b, (i, j, n, w, h) => n == 'bottom' ? tone(L.boots, -5) : n == 'top' || j < 8 ? legs(i, j, n, w, h) : j == 11 ? tone(L.boots, -6) : boots(i, j - 8, n, w, 4)); box(g, PANTS[m], (i, j, n) => n == 'top' || n == 'bottom' ? 0 : j == 8 ? tone(L.boots, 3) : j == 11 ? tone(L.boots, -4) : n == 'front' && j == 10 ? tone(L.boots, i % 2 ? 4 : 1) : 0); });
-		// A patch on one knee: these trousers have seen work.
-		if (look != 'gardener') for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.set(4 + i, 24 + j, tone(L.legs, i == 0 || j == 0 ? 4 : 2));
-		const jacket = paint => box(g, JACKET, paint), front = (x, y, c) => g.set(20 + x, 36 + y, c), leather = '#7a4c2b';
-		const belt = (y, c = leather, buckle = '#d6b15c') => { box(g, JACKET, (i, j, n) => n != 'top' && n != 'bottom' && j == y ? tone(c, n == 'front' ? 0 : -2) : 0); front(3, y, tone(buckle, 1)); front(4, y, tone(buckle, -2)); };
-		if (look == 'miner') { const c = cloth(L.legs, 1); jacket((i, j, n, w, h) => n == 'front' ? (j >= 4 && i > 0 && i < 7 || j > 8 || j < 4 && (i == 1 || i == 6) ? c(i, j, n, w, h) : 0) : n == 'back' ? (j > 6 || (i == 1 + (j >> 1) || i == 6 - (j >> 1)) ? c(i, j, n, w, h) : 0) : n == 'top' ? (i == 1 || i == 6 ? tone(L.legs, 2) : 0) : n == 'bottom' ? 0 : j > 7 ? c(i, j, n, w, h) : 0); front(1, 4, '#e2c069'); front(6, 4, '#e2c069'); for (let i = 2; i < 6; i++) { front(i, 6, tone(L.legs, 4)); front(i, 8, tone(L.legs, -4)); } belt(10); }
-		if (look == 'lumberjack') { jacket((i, j, n) => (n == 'front' || n == 'back') && (i == 1 || i == 6) || n == 'top' && (i == 1 || i == 6) ? tone(leather, n == 'back' ? -1 : (j % 3 == 0 ? 2 : 0)) : 0); belt(10); front(1, 9, '#d6b15c'); front(6, 9, '#d6b15c'); }
-		if (look == 'gardener') { const a = cloth('#668f4e'); jacket((i, j, n, w, h) => n == 'front' ? (j >= 3 && i > 0 && i < 7 || j > 6 || j < 3 && (i == 1 || i == 6) ? a(i, j, n, w, h) : 0) : n == 'top' ? (i == 1 || i == 6 ? tone('#668f4e', 2) : 0) : n == 'back' ? (j == 7 || j == 8 && (i == 3 || i == 4) || j == 9 && (i == 2 || i == 5) || j < 7 && (i == 1 || i == 6) ? tone('#668f4e', -1) : 0) : n == 'bottom' ? 0 : j > 6 ? a(i, j, n, w, h) : 0); for (let i = 2; i < 6; i++) { front(i, 8, tone('#668f4e', 4)); front(i, 11, tone('#668f4e', -4)); } front(3, 7, '#e8c14c'); front(4, 6, '#d8604f'); front(3, 6, '#5a9a4a'); front(5, 7, '#f1ead6'); LEGS.forEach(b => box(g, b, (i, j, n, w, h) => n != 'top' && n != 'bottom' && j < 4 && n != 'back' ? a(i, j + 8, n, w, 12) : 0)); }
-		if (look == 'navvy') { const c = cloth('#74502f'); jacket((i, j, n, w, h) => n == 'bottom' ? 0 : n == 'front' ? (i < 3 || i > 4 || j > 4 ? (j < 2 && i > 1 && i < 6 ? 0 : c(i, j, n, w, h)) : 0) : c(i, j, n, w, h)); [5, 7, 9].forEach(j => front(3, j, '#d6b15c')); for (let j = 0; j < 12; j++) front(4, Math.max(5, j), tone('#74502f', -5)); front(1, 7, tone('#74502f', -5)); front(2, 7, tone('#74502f', -5)); [[3, 0], [4, 0], [2, 0], [5, 0], [3, 1], [4, 1], [3, 2]].forEach(([x, y], n) => front(x, y, tone('#b23a30', n % 3 - 1))); belt(11); }
-		if (look == 'shepherd') { const wool = (i, j, n) => tone('#e6ddc8', (n == 'top' ? 1 : -j * .25) + ((i * 5 + j * 3) % 4 == 0 ? -3 : (i + j * 2) % 5 == 0 ? 2 : 0) + pick([0, 0, -1])); jacket((i, j, n) => n == 'bottom' ? 0 : n == 'front' && (i == 3 || i == 4) ? (j > 8 ? wool(i, j, n) : 0) : j == 11 && (i + 1) % 3 == 0 && n != 'top' ? 0 : wool(i, j, n)); belt(9, '#5d4630'); }
-		if (look == 'mason') { const c = cloth('#94623a'); jacket((i, j, n, w, h) => n == 'front' ? (j > 1 && (i > 0 && i < 7 || j > 5) ? c(i, j, n, w, h) : 0) : n == 'back' ? (j == 6 || j < 6 && (i == j || i == 7 - j) ? tone('#94623a', -2) : 0) : n == 'top' ? (i == 1 || i == 6 ? tone('#94623a', 0) : 0) : n == 'bottom' ? 0 : j > 5 ? c(i, j, n, w, h) : 0); LEGS.forEach(b => box(g, b, (i, j, n, w, h) => n == 'front' && j < 6 ? c(i, j + 4, n, w, 12) : 0)); belt(7); [[2, 4], [5, 10], [1, 9], [4, 3], [6, 6]].forEach(([x, y]) => front(x, y, '#cfc8ba')); for (let n = 0; n < 26; n++) g.set(rnd() * 16 | 0, 20 + rnd() * 12 | 0, tone('#b8b2a6', pick([0, -2]))); }
+		// Hands and feet; the clothes lie over the rest.
+		ARMS.forEach(a => box(g, a, (i, j, n, w, h) => sh(L.skin, (n == 'bottom' ? -2 : .4 - Math.max(0, j - 6) * .22) - (n == 'back' || n == 'right' && a == ARMS[1] || n == 'left' && a == ARMS[0] ? .8 : 0) - (j == 11 && i % 2 && n != 'top' ? .9 : 0))));
+		LEGS.forEach(b => box(g, b, (i, j) => sh(L.skin, -.6 - (j > 9 ? .5 : 0))));
+		box(g, BUN, (i, j, n, w, h) => (i == 0 || i == w - 1) && (j == 0 || j == h - 1) && n == 'back' ? sh(L.hair, -1.8) : sh(L.hair, (n == 'top' ? 1.6 : n == 'bottom' ? -1.6 : 1 - j * .6) + ((i + j * 2) % 4 == 0 ? -1.2 : 0)));
+		box(g, BRAID, (i, j, n) => n == 'top' || n == 'bottom' ? sh(L.hair, 0) : j == 7 ? sh('#4b3a33', 0) : sh(L.hair, ((i + j) % 2 ? 1.3 : -1) - j * .12));
+		box(g, MANE, (i, j, n, w) => j == 3 && (i == 0 || i == 3 || i == w - 1) && w == 8 ? 0 : hair(.2)(i, j + 4, n == 'front' ? 'back' : n));
 	};
+	for (const trade of Object.keys(PEOPLE)) ENDINGS.forEach((ending, n) => MOODS.forEach(mood => texture('entity/workers', `${trade}_${mood}${ending}`, 128, 64, g => person(g, trade, n, mood))));
 
-	const things = (g, look, L) => {
-		// The hair sticks out below the hat.
-		if (look != 'mason') box(g, HAIR, (i, j, n) => { const low = n == 'back' ? (look == 'gardener' ? 7 : 6) : n == 'right' ? (i < 4 ? 5 : 0) : n == 'left' ? (i > 3 ? 5 : 0) : 0; return j > 2 && j < low && (i * 3 + j) % 5 ? tone(L.hair, pick([1, 0, 2, -1])) : 0; });
-		const straw = (i, j) => tone(L.hat, ((i + j) % 2 ? 1 : -1) + ((i * 3 + j) % 7 == 0 ? -2 : 0) + pick([0, 0, 1]));
-		if (look == 'gardener') {
-			box(g, BRIM, (i, j, n, w, h) => n == 'top' || n == 'bottom' ? tone(L.hat, (Math.max(Math.abs(i - 5.5), Math.abs(j - 5.5)) | 0) % 2 * 2 - 1 + ((i + j) % 3 == 0 ? -1 : 0) - (n == 'bottom' ? 5 : 0) + (i == 0 || j == 0 || i == 11 || j == 11 ? 2 : 0)) : tone(L.hat, -3));
-			box(g, CROWN, (i, j, n) => n != 'top' && n != 'bottom' && j == 2 ? tone('#4f7a43', n == 'front' ? 1 : -1) : straw(i, j));
-			[[0, 1, '#d8604f'], [1, 0, '#d8604f'], [1, 2, '#d8604f'], [2, 1, '#d8604f'], [3, 2, '#5a9a4a'], [1, 1, '#e8c14c']].forEach(([x, y, c]) => g.set(72 + x, 21 + y, c));
-		} else if (look == 'shepherd') {
-			box(g, BRIM, (i, j, n) => tone(L.hat, n == 'top' ? (i == 0 || j == 0 || i == 11 || j == 11 ? 3 : pick([0, 0, 1, -1])) : n == 'bottom' ? -5 : -2));
-			box(g, CROWN, (i, j, n) => n != 'top' && n != 'bottom' && j == 2 ? tone('#2f2318', pick([0, 1])) : tone(L.hat, n == 'top' ? (Math.abs(i - 3.5) < 1 ? -3 : 1) : 1 - j + pick([0, 0, -1, 1])));
-			g.set(87, 23, '#e8e2d2'); g.set(87, 22, '#e8e2d2'); g.set(87, 21, '#c9beab');
-		} else if (look == 'miner') {
-			box(g, CROWN, (i, j, n) => n == 'top' ? tone(L.hat, (i == 3 || i == 4 ? 4 : 1) - Math.abs(i - 3.5) * .4) : n == 'bottom' ? tone(L.hat, -8) : tone(L.hat, j == 2 ? -5 : 2 - j * 1.4 + ((n == 'front' || n == 'back') && (i == 3 || i == 4) ? 2 : 0) + (rnd() < .1 ? -3 : 0)));
-			box(g, PEAK, (i, j, n) => tone(L.hat, n == 'top' ? (j == 0 ? 3 : 0) : n == 'bottom' ? -7 : -3));
-			box(g, LAMP, (i, j, n) => n == 'front' ? (i == 1 && j == 1 ? '#fffbe0' : i == 1 || j == 1 ? '#ffe28a' : tone('#8d8f92', 2)) : tone('#8d8f92', n == 'top' ? 3 : -3));
-			// Scratches from low ceilings.
-			g.set(74, 14, tone(L.hat, -6)); g.set(75, 15, tone(L.hat, -6)); g.set(82, 21, tone(L.hat, -6));
-		} else if (look == 'navvy') {
-			const tweed = (i, j, n) => tone(L.hat, ((i + j) % 2 ? 1 : -1) + ((i * 2 + j) % 5 == 0 ? 2 : 0) + (n == 'bottom' ? -6 : 0));
-			box(g, CROWN, (i, j, n) => n == 'top' && (i == 3 && j == 3 || i == 4 && j == 4 || i == 3 && j == 4 || i == 4 && j == 3) ? tone(L.hat, -5) : n != 'top' && n != 'bottom' && j == 2 ? tone(L.hat, -6) : tweed(i, j, n));
-			box(g, PEAK, (i, j, n) => n == 'top' ? tone(L.hat, j == 3 ? -3 : (i + j) % 2 ? 0 : -2) : tone(L.hat, -6));
-		} else if (look == 'lumberjack') box(g, CROWN, (i, j, n) => n == 'top' ? tone(L.hat, (i % 2 ? 1 : -2) + (Math.hypot(i - 3.5, j - 3.5) < 1.2 ? 4 : 0)) : n == 'bottom' ? tone(L.hat, -7) : j > 0 ? tone('#5c8058', (i % 2 ? 1 : -2) + (j == 2 ? -1 : 1)) : tone(L.hat, i % 2 ? 1 : -2));
-		else box(g, CROWN, (i, j, n) => n == 'top' ? tone(L.hat, ((i + j) % 4 == 0 ? -2 : 0) + pick([0, 0, 1])) : n == 'bottom' ? tone(L.hat, -7) : j == 2 ? tone(L.hat, -4) : tone(L.hat, (i % 3 == 0 ? -2 : 0) + 1 - j * .5));
-		box(g, BRAID, (i, j, n) => j == 4 && n != 'top' && n != 'bottom' ? tone('#d8604f', 0) : tone(L.hair, (n == 'top' ? 1 : j % 2 ? 1 : -2) + (i ? -1 : 0)));
-		const wrap = look == 'mason' ? '#bd5f40' : '#46759c';
-		box(g, SCARF, (i, j, n) => tone(wrap, n == 'bottom' ? -5 : (j ? -2 : 1) + ((i + j) % 3 == 0 ? 2 : 0) + pick([0, 0, -1])));
-		box(g, POUCH, (i, j, n) => look == 'gardener' && n == 'top' ? pick(['#5a9a4a', '#e8c14c', '#d8604f']) : tone('#7a4c2b', n == 'top' ? 2 : n == 'bottom' ? -5 : j == 0 ? 3 : j == 1 ? -3 : pick([0, -1, 1])));
-		if (look != 'gardener') g.set(100, 43, '#d6b15c');
-		box(g, SACK, (i, j, n, w) => tone('#a88a5c', (n == 'top' ? 2 : n == 'bottom' ? -5 : 1 - j * .35) + ((i + j) % 2 ? .6 : -.6) + ((i * 3 + j * 2) % 7 == 0 ? -2 : 0) + (n != 'top' && n != 'bottom' && (i == 0 || i == w - 1) ? -2 : 0)));
-		for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.set(88 + i, 41 + j, tone('#8b5a35', i == 0 || j == 0 ? 2 : 0));
-		box(g, KNOT, (i, j, n) => n == 'top' ? tone('#a88a5c', (i + j) % 2 ? 3 : -3) : j ? tone('#6e4f2c', 0) : tone('#a88a5c', 1));
+	// ---- clothes ----
+	// The same order as in Cloth.java. shirt: a small folded collar and a hem that is round at the sides, else a collar that stands up and a straight hem.
+	const CLOTH = { grey_blue: { c: '#7f949e' }, sand: { c: '#cbc0ac', shirt: true }, olive: { c: '#8f9676' }, brown: { c: '#94785f', shirt: true }, dark_blue: { c: '#3f506c' }, white: { c: '#e2e0d9', shirt: true } };
+	const dress = (g, { c, shirt }, rolled) => {
+		// Soft folds, counted from the shoulder (0) to the hem (18): column, from, to, tone. Each one has its own length, so that nothing looks pleated.
+		const FOLDS = { front: [[1, 9, 17, -.9], [2, 11, 18, .5], [5, 12, 18, -1], [6, 10, 16, .55], [3, 15, 18, -.6], [7, 13, 18, -.5]], back: [[2, 8, 18, -.95], [3, 10, 17, .5], [6, 11, 18, -.9], [5, 13, 18, .5], [0, 12, 18, -.5]], right: [[1, 9, 16, -.6]], left: [[2, 9, 16, -.6]] };
+		const fold = (i, y, n) => (FOLDS[n] || []).reduce((a, [x, from, to, t]) => x == i && y >= from && y <= to ? a + t * Math.min(1, (y - from + 1) / 3) : a, 0), black = '#26221f', button = '#443c37';
+		// The shirt from the shoulders to the waist, and on from there in the two panels.
+		const chest = (i, j, n) => sh(c, n == 'top' ? 1.6 : n == 'bottom' ? -4 : 1.5 - j * .17 - (n == 'right' || n == 'left' ? 1.5 : n == 'back' ? .4 : 0) + fold(i, j, n) + (n == 'front' && j > 0 && j < 4 && (i == 1 || i == 6) ? .4 : 0));
+		box(g, BODY, (i, j, n) => sh(c, -1.5)); box(g, SHIRT, (i, j, n) => n == 'bottom' ? 0 : chest(i, j, n));
+		// The seam over the shoulders, and creases under the arms and at the waist.
+		rows(g, SHIRT, 'back', ['ssssssss'], { s: (i, j) => sh(chest(i, j, 'back'), -1.1) }, 2); [[1, 8], [2, 9], [6, 7], [5, 8]].forEach(([i, j]) => rows(g, SHIRT, 'front', ['.'.repeat(i) + 'x'], { x: sh(chest(i, j, 'front'), -.9) }, j)); [[2, 7], [3, 8], [6, 9]].forEach(([i, j]) => rows(g, SHIRT, 'back', ['.'.repeat(i) + 'x'], { x: sh(chest(i, j, 'back'), -.8) }, j));
+		both(g, SHIRT, ['xxxx', '.xx.'], { x: (i, j, n) => sh(chest(i, j, n), -1) }, 1);
+		// The strip with the buttons ends halfway down the chest; the pocket is on the wearer's left.
+		const P = { l: (i, j) => sh(chest(i, j, 'front'), 1.3), k: (i, j) => sh(chest(i, j, 'front'), -1.5), b: sh(button, 0), e: (i, j) => sh(chest(i, j, 'front'), -2), t: (i, j) => sh(chest(i, j, 'front'), 1.7), q: (i, j) => sh(chest(i, j, 'front'), -1.7), p: (i, j) => sh(chest(i, j, 'front'), .5) };
+		rows(g, SHIRT, 'front', ['...lk...', '...bk...', '...lk...', '...bkttt', '...lkppq', '...bkppq', '...lkqqq', '...ee...'], P);
+		// Under the collar the shirt is in the shade.
+		const collar = (i, j, n, w) => n == 'top' ? sh(c, -2.4) : n == 'front' ? (i == 2 ? sh(c, shirt ? -3 : -1.8) : sh(c, 3 - (i == 0 || i == w - 1 ? .8 : 0))) : sh(c, n == 'back' ? 2 : 1.2);
+		box(g, COLLAR, (i, j, n, w) => n == 'bottom' ? sh(c, -3) : collar(i, j, n, w));
+		rows(g, SHIRT, 'front', [shirt ? '.tt.ttt.' : '..qq.q..'], P); if (shirt) rows(g, SHIRT, 'front', ['.qt.tq..'], P, 1); rows(g, SHIRT, 'back', ['..qqqq..'], { q: sh(c, -.4) });
+		// Two panels, open at the bottom and on the inside, with the slits between them.
+		// The slit is a real gap: one looks through it at the trousers.
+		const panel = (outer, inner) => (i, j, n, w) => { if (n == 'top' || n == 'bottom' || n == inner) return 0;
+			const side = n == 'right' || n == 'left', near = side && (n == 'right') == (outer == 'front') ? i == 0 : i == 1;
+			if (side ? j > 0 && near && (outer == 'front' || shirt && j > 4) || shirt && j == 6 : shirt && j == 6 && (i == 0 || i == w - 1)) return 0;
+			const edge = side ? near || outer == 'front' && j > 0 : false, hem = shirt ? j == 6 || j == 5 && (side || i == 0 || i == w - 1) : j == 6;
+			return sh(c, -.55 - j * .13 - (side ? 1.5 : outer == 'back' ? .4 : 0) + (side ? 0 : fold(i, 12 + j, outer)) + (hem ? 1.5 : j == 5 || shirt && j == 4 && (i == 0 || i == w - 1) && !side ? -.5 : 0) + (edge && !hem ? .9 : 0)); };
+		box(g, FRONT, panel('front', 'back')); box(g, BACK, panel('back', 'front'));
+		// Sleeves: straight, with a crease at the elbow and a plain cuff; for dirty work they are rolled up.
+		const end = rolled ? 6 : 10, sleeve = (m, up) => (i, j, n) => n == 'top' ? sh(c, 1.7 + up) : n == 'bottom' ? 0 : j >= end ? 0 : sh(c, up + 1.2 - j * .2 - (n == 'back' ? .8 : (n == 'left') == (m == 0) && n != 'front' ? 1.6 : 0) + (rolled ? (j == end - 1 ? -.9 : j == end - 2 ? 1.3 : 0) : j == end - 1 ? .8 : j == end - 2 ? -.9 : 0) + ((i + (n == 'front' ? 0 : 2)) % 4 == 1 && j > 1 && j < end - 2 ? .6 : 0) + (!rolled && (j == 4 && i > 1 || j == 5 && i < 2) ? -.9 : 0));
+		ARMS.forEach((a, m) => { box(g, a, sleeve(m, -.8)); box(g, SLEEVES[m], sleeve(m, 0)); });
+		// Trousers: wide below the hem, where the shirt throws its shadow, and narrow at the ankle. Sandals with a strap around the heel.
+		const leg = (i, j, n) => sh(c, (n == 'top' ? -1 : j < 7 ? -3.6 : [-3.4, -1.3, -1.1][Math.min(2, j - 7)]) - (n == 'back' ? .3 : n == 'front' ? 0 : .5) + [.3, -.6, .4, -.2][(i + (n == 'back' ? 1 : 0)) % 4]);
+		LEGS.forEach((b, m) => { box(g, b, (i, j, n) => n == 'bottom' ? sh(black, -2) : n == 'top' || j < 9 || j == 9 && n != 'back' ? leg(i, j, n) : 0);
+			rows(g, b, 'front', ['kKkk', 'oooo'], { k: sh(black, .6), K: '#5a524b', o: sh(black, -1) }, 10); rows(g, b, 'back', ['kKkk', 'oooo'], { k: sh(black, .8), K: '#4c4540', o: sh(black, -1) }, 10); both(g, b, ['k.kK', 'oooo'], { k: sh(black, .6), K: '#5a524b', o: sh(black, -1) }, 10);
+			box(g, PANTS[m], (i, j, n) => n == 'top' || n == 'bottom' || j < 6 || j > 8 ? 0 : sh(leg(i, j, n), j == 8 ? .9 : .4)); });
+		const leather = '#7a5034', jute = '#b39a72';
+		box(g, POUCH, (i, j, n) => sh(leather, n == 'top' ? 1.6 : n == 'bottom' ? -3 : j == 0 ? 1.8 : j == 1 ? (n == 'front' && i == 1 ? 5 : .6) : -1.2));
+		// The sack for what they dig.
+		box(g, SACK, (i, j, n, w) => sh(jute, (n == 'top' ? 1.6 : n == 'bottom' ? -3 : 1 - j * .25) + ((i + j) % 2 ? .25 : -.35) + (n != 'top' && n != 'bottom' && (i == 0 || i == w - 1) ? -.8 : 0) + ((i * 5 + j * 3) % 11 < 2 ? -.8 : 0)));
+		box(g, KNOT, (i, j, n) => n == 'top' ? sh(jute, (i + j) % 2 ? 1.5 : -1.5) : j ? sh('#6e4f2c', 0) : sh(jute, 1));
 	};
-
-	for (const [look, L] of Object.entries(LOOKS)) for (const mood of ['happy', 'calm', 'annoyed', 'angry']) texture('entity/workers', `${look}_${mood}`, 128, 64, g => {
-		// Clothes first and always in the same order, so the grain is the same with every face.
-		clothes(g, look, L); things(g, look, L); face(g, look, mood, L);
-	});
-	// The miner's lamp alone, for the layer that shines in the dark.
-	texture('entity/workers', 'lamp', 128, 64, g => box(g, LAMP, (i, j, n) => n == 'front' ? (i == 1 && j == 1 ? '#fffbe0' : i == 1 || j == 1 ? '#ffe28a' : '#7a5a20') : 0));
+	for (const [name, look] of Object.entries(CLOTH)) [false, true].forEach(rolled => texture('entity/workers', `clothes_${name}${rolled ? '_rolled' : ''}`, 128, 64, g => dress(g, look, rolled)));
 
 	// A warm light around an ore: bright at the rim of the block, open in the middle so the ore stays visible.
 	texture('entity/workers', 'glow', 32, 32, g => g.rect(0, 0, 32, 32, (x, y) => {

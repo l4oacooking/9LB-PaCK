@@ -43,12 +43,14 @@ final class Digging {
 	private static final int LOOK = 1500;
 	/** Sand slides and water runs in, but at some point it is enough. */
 	private static final int SWEEPS = 4;
+	/** So many ticks they wait beside the hole for a moment in which nobody looks, before they come anyway. */
+	private static final int SHY = 200;
 
 	private BlockPos target;
 	private Vec3 place;
 	private boolean anyway, full;
 	private float progress;
-	private int stage = -1, pause;
+	private int stage = -1, pause, waited;
 
 	void tick(MinecraftServer server, Person p, Job job) {
 		Job.Dig d = job.dig().orElseThrow();
@@ -59,14 +61,25 @@ final class Digging {
 		Crew.keep(level, at);
 		if (!level.isPositionEntityTicking(at)) return;
 		Worker body = Crew.body(p.id());
-		if (body != null && (body.level() != level || away(d.box(), body.position()) > CHEST_FAR + 12)) { body.poof(); body.discard(); body = null; }
-		if (body == null) { place = null; anyway = false; Crew.appear(level, p, Spots.unseen(level, new Vec3((d.box().x0() + d.box().x1()) / 2.0, d.box().y1() + 1, (d.box().z0() + d.box().z1()) / 2.0), 7, 14, level.random)); return; }
+		// Too far to walk: away from there first, and here again after that.
+		if (body != null && (body.level() != level || away(d.box(), body.position()) > CHEST_FAR + 12)) { Crew.leave(server, p.id()); return; }
+		if (body == null) { place = null; anyway = false; come(server, level, p, d.box()); return; }
 		body.idle = false;
 		Crew.keep(level, body.blockPosition());
 		if (pause > 0) { pause--; return; }
 		if (d.finished() || d.full() > 0 || job.pack().size() >= PACK || full) { unload(server, level, p, job, d, body); return; }
 		if (target == null) { next(server, level, p, job, d); return; }
 		dig(server, level, p, job, d, body);
+	}
+
+	/** They come from somewhere around, where nobody sees it happen, and walk the rest. */
+	private void come(MinecraftServer server, ServerLevel level, Person p, Box b) {
+		Vec3 middle = new Vec3((b.x0() + b.x1()) / 2.0, b.y1() + 1, (b.z0() + b.z1()) / 2.0);
+		Vec3 from = waited++ % 5 == 0 ? Spots.unseen(level, middle, 7, waited < 20 ? 14 : 30, level.random) : null;
+		if (from == null && waited > SHY) { from = Spots.stand(level, BlockPos.containing(middle), 8, 5); if (from == null) from = middle; }
+		if (from == null) return;
+		waited = 0;
+		Crew.appear(level, p, from);
 	}
 
 	/** Whether somebody can walk to the hole from where they are. */

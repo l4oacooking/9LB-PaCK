@@ -3,6 +3,7 @@
   "values": [
     "season:ticket_gate",
     "season:market_stall",
+    "season:market_display",
     "season:home_sign",
     "season:town_stone",
     "season:museum_pedestal",

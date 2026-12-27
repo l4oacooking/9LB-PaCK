@@ -11,8 +11,9 @@ Two ports have to be open at the server: 25565 (TCP) for the game and
 24454 (UDP) for the voice chat. On a rented server that is in its settings.
 
 GROOVEBOX
-Videos and songs are fetched by the server, so the two helper programs
-Groovebox uses (yt-dlp and ffmpeg) have to be there, too.
+Videos and songs are fetched by the server, so the helper programs
+Groovebox uses have to be there, too: yt-dlp, ffmpeg and Deno (or Node).
+Put all three into groovebox/bin.
 
 IF SOMETHING BREAKS
 All money, shops and jobs are copied every hour of play and at every start

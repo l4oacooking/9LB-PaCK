@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:item_frame",
+    "minecraft:gold_nugget"
+  ],
+  "result": {
+    "id": "season:market_display",
+    "count": 2
+  }
+}

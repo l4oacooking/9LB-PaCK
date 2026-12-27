@@ -15,11 +15,13 @@ A survival server with friends for about 14 days. **4 to 8 players** (user, 2026
 
 **Rule for every idea (user): it stays vanilla Minecraft.** No superpowers, no flying, nothing like that.
 
-## To build next (user, 2026-12-27)
+## Built 2026-12-27 (user's wishes of that day, comes with the version after 0.2.0)
+- **Borderless** that really is borderless, with a switch in the video settings. Lunar's own did not work for the user.
 - **Games that cost:** starting manhunt or last one alive costs $1,000 and needs at least 3 players. The harmless games stay free.
 - **Games that start by themselves**, now and then: "Last one alive in 5 minutes, be ready" in the chat, with a bar on top of the screen.
 - User asked: what if somebody is ten thousands of blocks away or in the Nether when it starts? Answer: everybody is carried to the arena and back to exactly where they were.
-- **Workers:** another skin. They stay where they are: no leaving and coming back after a talk, no backpack trip. You pay, go on with your day, and the goods (a stack of stone) appear in your own inventory.
+- **Workers:** another skin: a traditional Pakistani shalwar kameez, long plain shirt to the knee, loose trousers in the same colour, black sandals (user sent two photos, 2026-12-27: grey-blue and sand). They stay where they are: no leaving and coming back after a talk, no backpack trip. You pay, go on with your day, and the goods (a stack of stone) appear in your own inventory.
+- **More workers** (user, 2026-12-27): several in every village instead of one. A worker can follow you to your home, stay there and work there.
 - **Phone:** a place of its own beside the hotbar or the shield, takes no slot, is never lost at death.
 - **Shop item instead of a little stall:** players build their own big shops. The item shows what is sold, standing free on the block in 3D, like an item in an invisible item frame. The owner needs the licence, puts in stock and sets the price. Right-click: details, price, how many are left, buy.
 
@@ -29,6 +31,7 @@ A survival server with friends for about 14 days. **4 to 8 players** (user, 2026
 - Everything raw has a price: normal, rare, mega rare. Works from the start of the world.
 - The price falls with what was **sold to the bank**, never with what people own. One price for the whole server.
 - Prices stay down for 2 game days, back to full by game day 5 (1 game day = 20 minutes). User: not up again the next day.
+- Diamonds are $50, and selling a stack is normal: the price may only fall slowly (user, 2026-12-27).
 - The bank buys raw things only. Crafted things sell in player shops.
 - Phone from day one: prices, sending money, news. Selling happens at a bank counter.
 - Daily news ("the bank needs iron, double price today").

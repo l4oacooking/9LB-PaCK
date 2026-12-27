@@ -3,6 +3,7 @@ package dev.season.client.arena;
 import dev.season.api.Clock;
 import dev.season.api.Money;
 import dev.season.arena.Game;
+import dev.season.arena.Surprise;
 import dev.season.arena.Talk;
 import dev.season.client.ClientNet;
 import dev.season.client.ui.AppScreen;
@@ -26,8 +27,10 @@ final class TournamentsScreen extends AppScreen {
 	private Field feeField;
 	private Rows<?> list;
 	private double scroll;
-	/** The list of games is shown although a tournament is running. */
+	/** Start was pressed, and the server has not answered yet. */
 	private boolean waiting;
+	/** The list of games is shown although a big one is announced. */
+	private boolean others;
 
 	TournamentsScreen() { super("tournaments", "Tournaments"); }
 	@Override protected boolean wide() { return true; }
@@ -41,6 +44,7 @@ final class TournamentsScreen extends AppScreen {
 	}
 	void answer(String why) {
 		waiting = false;
+		if (why.isEmpty()) others = false;
 		refresh();
 		if (!why.isEmpty()) say(why, true);
 	}
@@ -53,9 +57,10 @@ final class TournamentsScreen extends AppScreen {
 	@Override protected void build() {
 		if (list != null) scroll = list.scroll();
 		feeField = null;
+		if (!Live.call.byItself()) others = false;
 		int top = tabs(tab, n -> { tab = n; scroll = 0; list = null; refresh(); }, "Play", "Winners", "Best"), y = cy + top, h = ch - top;
 		switch (tab) {
-			case PLAY -> { if (Live.call.stage() != Talk.Stage.NONE) running(y, h); else games(y, h); }
+			case PLAY -> { if (one()) running(y, h); else games(y, h); }
 			case WINNERS -> {
 				Rows<Talk.Past> rows = rows(cx, y, cw, h, 26, TournamentsScreen::past, null);
 				rows.empty = "Nobody has won anything yet. Start a tournament and be the first.";
@@ -70,21 +75,32 @@ final class TournamentsScreen extends AppScreen {
 			}
 		}
 	}
+	/** The tab shows the tournament there is, and not the list of games. */
+	private boolean one() { return Live.call.stage() != Talk.Stage.NONE && !others; }
 	private void keep(Rows<?> rows) { list = rows; rows.scroll(scroll); }
 
 	// ---- while there is one
 
 	private void running(int y, int h) {
 		Talk.Call c = Live.call;
-		int by = y + h - 18, half = (cw - 4) / 2;
+		int by = y + h - 18;
 		boolean mine = c.mine() == 1;
 		list = null;
 		switch (c.stage()) {
 			case ASK -> {
-				if (mine) button(cx, by, cw, 18, "Do not play", () -> press(Talk.Click.LEAVE));
+				int x = cx, w = cw;
+				// Minutes before a big game that starts by itself there is time for a small one.
+				if (c.byItself() && Surprise.givesWay(Live.callLeft(), c.in().size(), c.min())) {
+					int other = (cw - 8) / 3;
+					button(cx, by, other, 18, "Other games", () -> { others = true; scroll = 0; refresh(); });
+					x += other + 4;
+					w -= other + 4;
+				}
+				int no = (w - 4) / 2;
+				if (mine) button(x, by, w, 18, "Do not play", () -> press(Talk.Click.LEAVE));
 				else {
-					button(cx, by, half, 18, "Not now", () -> press(Talk.Click.NOT_NOW)).active = c.mine() == 0;
-					mainButton(cx + half + 4, by, cw - half - 4, 18, c.fee() == 0 ? "Join" : "Join for " + Money.text(c.fee()), () -> press(Talk.Click.JOIN));
+					button(x, by, no, 18, "Not now", () -> press(Talk.Click.NOT_NOW)).active = c.mine() == 0;
+					mainButton(x + no + 4, by, w - no - 4, 18, c.fee() == 0 ? "Join" : "Join for " + Money.text(c.fee()), () -> press(Talk.Click.JOIN));
 				}
 			}
 			case LAND -> { if (mine) button(cx, by, cw, 18, "Do not play", () -> press(Talk.Click.LEAVE)); }
@@ -100,7 +116,7 @@ final class TournamentsScreen extends AppScreen {
 	private void drawRunning(GuiGraphics g, int y, int h) {
 		Talk.Call c = Live.call;
 		String now = switch (c.stage()) {
-			case ASK -> "Starts in " + Live.clock(Live.callLeft()) + ", or as soon as everybody has answered";
+			case ASK -> c.byItself() ? "Starts by itself in " + Live.clock(Live.callLeft()) + " and costs nothing" : "Starts in " + Live.clock(Live.callLeft()) + ", or as soon as everybody has answered";
 			case LAND -> "The land is being made: " + c.percent() + "%";
 			default -> Live.in() ? "You are in it. Your real things are kept safe until you are home." : "It is running right now";
 		};
@@ -115,7 +131,8 @@ final class TournamentsScreen extends AppScreen {
 
 	private void games(int y, int h) {
 		int lw = left();
-		Rows<Talk.Kind> rows = rows(cx, y, lw, h, 22, (g, k, x, ry, w, rh, hot) -> {
+		if (others) button(cx, y + h - 18, lw, 18, "Back", () -> { others = false; refresh(); });
+		Rows<Talk.Kind> rows = rows(cx, y, lw, others ? h - 21 : h, 22, (g, k, x, ry, w, rh, hot) -> {
 			boolean on = k == kind();
 			if (on) Theme.outline(g, x, ry, w, rh, Theme.BRASS_LIGHT, Theme.BRASS, Theme.BRASS_DARK);
 			g.renderItem(k.icon(), x + 3, ry + 3);
@@ -131,8 +148,10 @@ final class TournamentsScreen extends AppScreen {
 		f.setValue(fee);
 		f.setResponder(s -> fee = s);
 		feeField = f;
-		Btn start = mainButton(x + 66, by, w - 66, 18, waiting ? "Starting" : "Start", this::start);
-		start.active = !waiting && !Live.in() && Live.state.online() >= k.min();
+		boolean few = Live.state.online() < k.min(), poor = Live.state.money() < k.cost();
+		Btn start = mainButton(x + 66, by, w - 66, 18, waiting ? "Starting" : few ? "Needs " + k.min() + " players" : poor ? "Needs " + Money.text(k.cost()) : k.cost() > 0 ? "Start for " + Money.text(k.cost()) : "Start", this::start);
+		start.active = !waiting && !Live.in() && !few && !poor;
+		if (few || k.cost() > 0) start.setTooltip(Tooltip.create(Component.literal(few ? "Only " + Live.state.online() + (Live.state.online() == 1 ? " is" : " are") + " on the server right now." : (poor ? "You have " + Money.text(Live.state.money()) + ". " : "") + "What it costs goes into the pot, and the winner gets it. If it does not take place, you get it back.")));
 		int row = by - 20;
 		if (k.anywhere()) {
 			int half = (w - 2) / 2;
@@ -157,7 +176,8 @@ final class TournamentsScreen extends AppScreen {
 		if (k == null) return;
 		long pay;
 		try { pay = fee.isEmpty() ? 0 : Long.parseLong(fee); } catch (NumberFormatException e) { say("That fee is too big.", true); return; }
-		if (pay > Live.state.money()) { say("The fee cannot be more than the " + Money.text(Live.state.money()) + " you have.", true); return; }
+		long most = Live.state.money() - k.cost();
+		if (pay > most) { say(k.cost() == 0 ? "The fee cannot be more than the " + Money.text(most) + " you have." : "The fee cannot be more than the " + Money.text(most) + " you have left after starting it.", true); return; }
 		waiting = true;
 		ClientNet.send(new Talk.Start(k.id(), own, copy, pay));
 		refresh();
@@ -167,8 +187,8 @@ final class TournamentsScreen extends AppScreen {
 		Talk.Kind k = kind();
 		if (k == null) return;
 		int x = cx + left() + 6, w = cw - left() - 6, rows = (k.anywhere() ? 18 : 0) + (k.items() == Game.Items.CHOICE.ordinal() ? 18 : 0), bottom = y + h - 21 - rows;
-		int field = k.anywhere() ? copy ? 0 : 1 : k.field();
-		y += Live.view(g, field, x + 1, y + 1, w - 2, bottom - y - 11 - Live.lines(k.rules(), w) - 23);
+		int field = k.anywhere() ? copy ? 0 : 1 : k.field(), facts = k.cost() > 0 ? 33 : 23;
+		y += Live.view(g, field, x + 1, y + 1, w - 2, bottom - y - 11 - Live.lines(k.rules(), w) - facts);
 		Theme.text(g, k.title(), x, y, w, Theme.BRASS_LIGHT);
 		y += 11;
 		// From the bottom up: money, then who can play; the rules get what is left.
@@ -176,7 +196,8 @@ final class TournamentsScreen extends AppScreen {
 		Theme.text(g, bank, x, bottom - 11, w, k.bankIn() == 0 ? Theme.GREEN : Theme.FAINT);
 		boolean few = Live.state.online() < k.min();
 		Theme.text(g, few ? "Needs " + k.min() + " players, " + Live.state.online() + (Live.state.online() == 1 ? " is here" : " are here") : "From " + k.min() + " players, up to " + k.minutes() + " min", x, bottom - 21, w, few ? Theme.AMBER : Theme.DIM);
-		g.enableScissor(x, y, x + w, Math.max(y, bottom - 23));
+		if (k.cost() > 0) Theme.text(g, "Costs " + Money.text(k.cost()) + " to start", x, bottom - 31, w, Live.state.money() < k.cost() ? Theme.RED : Theme.BRASS_LIGHT);
+		g.enableScissor(x, y, x + w, Math.max(y, bottom - facts));
 		Theme.paragraph(g, k.rules(), x, y, w, Theme.TEXT);
 		g.disableScissor();
 	}
@@ -205,6 +226,6 @@ final class TournamentsScreen extends AppScreen {
 
 	@Override protected void draw(GuiGraphics g, int mouseX, int mouseY, float partial) {
 		if (tab != PLAY) return;
-		if (Live.call.stage() != Talk.Stage.NONE) drawRunning(g, cy + 19, ch - 19); else drawGame(g, cy + 19, ch - 19);
+		if (one()) drawRunning(g, cy + 19, ch - 19); else drawGame(g, cy + 19, ch - 19);
 	}
 }

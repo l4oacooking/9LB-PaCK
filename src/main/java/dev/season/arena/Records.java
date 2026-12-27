@@ -35,8 +35,8 @@ final class Records {
 	private static final Store<Map<UUID, Tally>> TALLIES = new Store<>("arena_best", Codec.unboundedMap(UUIDUtil.STRING_CODEC, Tally.CODEC), Map::of);
 	/** When the bank last added money, for each kind of game; see {@link Prizes#paidAt}. */
 	private static final Store<Map<String, Long>> BANK = new Store<>("arena_bank", Codec.unboundedMap(Codec.STRING, Codec.LONG), Map::of);
-	/** Who has paid how much into the running tournament. If the server dies in the middle, everybody gets it back at the next start. */
-	private static final Store<Map<UUID, Long>> POT = new Store<>("arena_pot", Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG), Map::of);
+	/** Who has paid how much into the running tournament, and who for starting it; see {@link Pot}. If the server dies in the middle, everybody gets it back at the next start. */
+	private static final Store<Map<UUID, Long>> POT = new Store<>("arena_pot", Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG), Map::of), COST = new Store<>("arena_cost", Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG), Map::of);
 
 	private Records() {}
 
@@ -52,22 +52,37 @@ final class Records {
 		BANK.set(server, Map.copyOf(all));
 	}
 
-	/** False if they do not have it. */
+	private static Pot paid(MinecraftServer server) { return new Pot(POT.get(server), COST.get(server)); }
+	private static void paid(MinecraftServer server, Pot pot) {
+		if (!pot.fees().equals(POT.get(server))) POT.set(server, pot.fees());
+		if (!pot.costs().equals(COST.get(server))) COST.set(server, pot.costs());
+	}
+	/** The fee to play. False if they do not have it. */
 	static boolean pay(MinecraftServer server, UUID who, long fee, String title) {
 		if (!Money.spend(server, who, fee, "Fee for " + title)) return false;
-		if (fee > 0) { Map<UUID, Long> pot = new HashMap<>(POT.get(server)); pot.merge(who, fee, Long::sum); POT.set(server, Map.copyOf(pot)); }
+		paid(server, paid(server).fee(who, fee));
 		return true;
 	}
-	static long pot(MinecraftServer server) { return POT.get(server).values().stream().mapToLong(Long::longValue).sum(); }
-	static void emptyPot(MinecraftServer server) { if (!POT.get(server).isEmpty()) POT.set(server, Map.of()); }
-	static void refund(MinecraftServer server, UUID who) {
-		Map<UUID, Long> pot = new HashMap<>(POT.get(server));
-		Long fee = pot.remove(who);
-		if (fee == null) return;
-		POT.set(server, Map.copyOf(pot));
-		Money.earn(server, who, fee, Money.Source.REFUND, "Tournament fee back");
+	/** What it costs to start one. False if they do not have it. */
+	static boolean payCost(MinecraftServer server, UUID who, long cost, String title) {
+		if (!Money.spend(server, who, cost, "Started " + title)) return false;
+		paid(server, paid(server).cost(who, cost));
+		return true;
 	}
-	static void refundAll(MinecraftServer server) { for (UUID who : List.copyOf(POT.get(server).keySet())) refund(server, who); }
+	static long pot(MinecraftServer server) { return paid(server).all(); }
+	static void emptyPot(MinecraftServer server) { paid(server, Pot.EMPTY); }
+	/** Only the fee. What somebody has paid to start it stays in the pot as long as it goes on. */
+	static void refund(MinecraftServer server, UUID who) {
+		Pot pot = paid(server);
+		paid(server, pot.withoutFee(who));
+		Money.earn(server, who, pot.fees().getOrDefault(who, 0L), Money.Source.REFUND, "Tournament fee back");
+	}
+	/** Everything to everybody. The pot is empty before anybody gets something, so calling it again does nothing. */
+	static void refundAll(MinecraftServer server) {
+		Pot pot = paid(server);
+		paid(server, Pot.EMPTY);
+		pot.back().forEach((who, money) -> Money.earn(server, who, money, Money.Source.REFUND, "Tournament money back"));
+	}
 
 	/** @param won what each winner got @param played everybody who took part */
 	static void add(MinecraftServer server, Game game, Map<UUID, Long> won, List<UUID> played) {

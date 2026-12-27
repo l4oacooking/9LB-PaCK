@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 
 /**
  * Paid work that is not finished. Everything that matters is in here and saved, also what they carry; the person in the world is only a picture of it.
- * @param meet where the deal was made @param pack what they carry for the customer; {@link Dig} or {@link Errand}, one of both is there
+ * @param meet where the deal was made @param chest where the things from a hole go @param pack what they carry for the customer; {@link Dig} or {@link Errand}, one of both is there
  */
 public record Job(UUID customer, long paid, Pace pace, ResourceKey<Level> dim, BlockPos meet, Optional<BlockPos> chest, Optional<Dig> dig, Optional<Errand> errand, List<ItemStack> pack) {
 	/**
@@ -41,19 +41,17 @@ public record Job(UUID customer, long paid, Pace pace, ResourceKey<Level> dim, B
 	}
 
 	/**
-	 * Goods they went to get. They are in the pack of the job from the moment they come back.
-	 * @param item its name in {@link Goods} @param since,ready in {@code Clock} time @param waiting since when they wait with what did not fit into the chest, 0 = not yet @param home they gave up waiting and went home with it
+	 * Goods they get for somebody, who finds them in their pockets when the time is over.
+	 * @param item its name in {@link Goods} @param since,ready in {@code Clock} time
+	 * @param back only in worlds from before 2026-12-27, when they came back with a sack: the goods, or what is left of them, are in the pack of the job
 	 */
-	public record Errand(String item, int count, long since, long ready, boolean back, long waiting, boolean home) {
+	public record Errand(String item, int count, long since, long ready, boolean back) {
 		public static final Codec<Errand> CODEC = RecordCodecBuilder.create(i -> i.group(Codec.STRING.fieldOf("item").forGetter(Errand::item), Codec.INT.fieldOf("count").forGetter(Errand::count), Codec.LONG.fieldOf("since").forGetter(Errand::since),
-			Codec.LONG.fieldOf("ready").forGetter(Errand::ready), Codec.BOOL.optionalFieldOf("back", false).forGetter(Errand::back), Codec.LONG.optionalFieldOf("waiting", 0L).forGetter(Errand::waiting),
-			Codec.BOOL.optionalFieldOf("home", false).forGetter(Errand::home)).apply(i, Errand::new));
+			Codec.LONG.fieldOf("ready").forGetter(Errand::ready), Codec.BOOL.optionalFieldOf("back", false).forGetter(Errand::back)).apply(i, Errand::new));
 
-		public Errand returned() { return new Errand(item, count, since, ready, true, waiting, home); }
-		public Errand waits(long since) { return new Errand(item, count, this.since, ready, back, since, home); }
-		public Errand goesHome() { return new Errand(item, count, since, ready, back, waiting, true); }
-		/** They take the sack up again and bring it to the chest. */
-		public Errand comesAgain() { return new Errand(item, count, since, ready, back, 0, false); }
+		public boolean done(long now) { return back || now >= ready; }
+		public long left(long now) { return done(now) ? 0 : ready - now; }
+		public double share(long now) { return done(now) ? 1 : Math.clamp((now - since) / (double) Math.max(1, ready - since), 0, 1); }
 	}
 
 	private static final Codec<Pace> PACE = Codec.STRING.xmap(s -> { try { return Pace.valueOf(s); } catch (IllegalArgumentException e) { return Pace.NORMAL; } }, Pace::name);
@@ -62,10 +60,7 @@ public record Job(UUID customer, long paid, Pace pace, ResourceKey<Level> dim, B
 		Errand.CODEC.optionalFieldOf("errand").forGetter(Job::errand), ItemStack.CODEC.listOf().optionalFieldOf("pack", List.of()).forGetter(Job::pack)).apply(i, Job::new));
 
 	public Job with(Dig dig) { return new Job(customer, paid, pace, dim, meet, chest, Optional.of(dig), errand, pack); }
-	public Job with(Errand errand) { return new Job(customer, paid, pace, dim, meet, chest, dig, Optional.of(errand), pack); }
 	public Job chest(BlockPos pos) { return new Job(customer, paid, pace, dim, meet, Optional.of(pos), dig, errand, pack); }
-	/** Goods can be brought to any chest, also in another world. */
-	public Job bringTo(ResourceKey<Level> dim, BlockPos chest) { return new Job(customer, paid, pace, dim, chest, Optional.of(chest), dig, errand.map(e -> e.waiting() > 0 ? e.comesAgain() : e), pack); }
 	public Job pack(List<ItemStack> pack) { return new Job(customer, paid, pace, dim, meet, chest, dig, errand, List.copyOf(pack)); }
 
 	/** The pack with more in it. Stacks are filled up first; no stack gets larger than a slot allows. */

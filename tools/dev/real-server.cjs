@@ -24,7 +24,7 @@ seen(/Done \(/, () => {
 	client.stdout.on('data', b => process.stdout.write(b));
 	client.on('exit', code => { console.log('client ended with ' + code); say('save-all flush'); setTimeout(stop, 4000); });
 });
-seen(/joined the game/, () => { console.log('somebody joined'); for (const c of ['time set 6000', 'gamerule advance_time false', 'give @a season:bank_counter', 'give @a minecraft:iron_ingot 64', 'give @a season:market_stall', 'list']) say(c); });
+seen(/joined the game/, () => { console.log('somebody joined'); for (const c of ['time set 6000', 'gamerule advance_time false', 'give @a season:bank_counter', 'give @a minecraft:iron_ingot 64', 'give @a season:market_display', 'list']) say(c); });
 server.on('exit', code => {
 	clearTimeout(end);
 	console.log('server ended with ' + code);

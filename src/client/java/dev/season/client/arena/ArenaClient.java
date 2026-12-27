@@ -24,7 +24,8 @@ public final class ArenaClient implements ClientModInitializer {
 		PhoneApps.add("tournaments", "Tournaments", Season.id("textures/gui/app/tournaments.png"), 60, TournamentsScreen::new, () -> Live.call.stage() == Talk.Stage.ASK && Live.call.mine() == 0 ? 1 : 0);
 		ClientNet.on(Talk.State.TYPE, m -> { Live.state = m; changed(); });
 		ClientNet.on(Talk.Call.TYPE, m -> {
-			boolean fresh = m.stage() == Talk.Stage.ASK && Live.call.stage() != Talk.Stage.ASK;
+			// A small game may take the place of a big one that was announced, without a moment in between.
+			boolean fresh = m.stage() == Talk.Stage.ASK && (Live.call.stage() != Talk.Stage.ASK || Live.call.byItself() != m.byItself());
 			Live.call = m;
 			Live.callAt = Util.getMillis();
 			if (fresh) asked = false;
@@ -43,6 +44,7 @@ public final class ArenaClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(Live::reset));
 		// Below the notifications that slide in at the top.
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, Season.id("arena"), (g, delta) -> Hud.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+		HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, bars -> (g, delta) -> Hud.bars(g, () -> bars.render(g, delta)));
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaClient::tick);
 		ClientPreAttackCallback.EVENT.register((mc, player, clicks) -> {
 			if (Live.inside.role() != Talk.Role.WATCHES || !player.isSpectator()) return false;

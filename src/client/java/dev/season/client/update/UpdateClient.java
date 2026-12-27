@@ -2,6 +2,7 @@ package dev.season.client.update;
 
 import dev.season.Season;
 import dev.season.update.Pack;
+import dev.season.update.SameVersion;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -15,10 +16,13 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientLoginNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.client.Minecraft;
@@ -47,6 +51,7 @@ public final class UpdateClient implements ClientModInitializer {
 	private static final AtomicBoolean STARTED = new AtomicBoolean();
 
 	@Override public void onInitializeClient() {
+		ClientLoginNetworking.registerGlobalReceiver(SameVersion.ASK, (mc, login, question, more) -> CompletableFuture.completedFuture(PacketByteBufs.create().writeUtf(SameVersion.mine())));
 		FabricLoader loader = FabricLoader.getInstance();
 		if (loader.isDevelopmentEnvironment() && System.getProperty("season.updates") == null || Files.exists(loader.getGameDir().resolve("no-updates.txt"))) return;
 		work = loader.getGameDir().toAbsolutePath().normalize().resolve("9lb-update");

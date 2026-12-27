@@ -22,6 +22,8 @@ final class LastAlive implements Anywhere {
 	@Override public ItemStack icon() { return Kit.icon(); }
 	@Override public Field field() { return Field.WILD; }
 	@Override public Items items() { return Items.CHOICE; }
+	@Override public int minPlayers() { return 3; }
+	@Override public long cost() { return 1000; }
 	@Override public Round start(Match match) { return new Play(match); }
 
 	private static final class Play implements Round {
@@ -81,7 +83,10 @@ final class LastAlive implements Anywhere {
 
 		private void decide() {
 			List<ServerPlayer> alive = m.alive();
-			if (alive.size() == 1) m.win(List.of(alive.getFirst().getUUID()));
+			if (alive.size() != 1) return;
+			// The last thing the board says, because nothing changes it any more.
+			boards(m.time());
+			m.win(List.of(alive.getFirst().getUUID()));
 		}
 
 		@Override public void died(ServerPlayer p, DamageSource by) {

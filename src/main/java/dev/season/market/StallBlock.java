@@ -1,12 +1,10 @@
 package dev.season.market;
 
 import com.mojang.serialization.MapCodec;
-import dev.season.api.Away;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -40,13 +38,13 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** A market stall, two blocks high: a counter with the goods on it and an awning above. The counter keeps everything, the upper half only passes clicks on. */
+/** A market stall, two blocks high: a counter with the goods on it and an awning above. The counter keeps everything, the upper half only passes clicks on. Only for the old ones: today a shop is made of {@link DisplayBlock}s. */
 public final class StallBlock extends BaseEntityBlock {
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
 	public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
 	/** Of the awning; the owner changes it with a dye. */
 	public static final EnumProperty<DyeColor> COLOR = EnumProperty.create("color", DyeColor.class);
-	/** Opens the menu for buying. Set by the client. */
+	/** Opens the menu for buying, also that of a shop item. Set by the client. */
 	public static Consumer<BlockPos> open = pos -> {};
 
 	private static final Map<Direction, VoxelShape>
@@ -68,9 +66,8 @@ public final class StallBlock extends BaseEntityBlock {
 	@Override protected BlockState rotate(BlockState state, Rotation rotation) { return state.setValue(FACING, rotation.rotate(state.getValue(FACING))); }
 	@Override protected BlockState mirror(BlockState state, Mirror mirror) { return state.rotate(mirror.getRotation(state.getValue(FACING))); }
 
-	private static BlockPos counter(BlockState state, BlockPos pos) { return state.getValue(HALF) == DoubleBlockHalf.LOWER ? pos : pos.below(); }
-	/** The stall this block belongs to, or null. */
-	public static StallEntity at(BlockGetter level, BlockPos pos, BlockState state) { return state.getBlock() instanceof StallBlock && level.getBlockEntity(counter(state, pos)) instanceof StallEntity be ? be : null; }
+	/** The half that keeps everything. */
+	static BlockPos counter(BlockState state, BlockPos pos) { return state.getValue(HALF) == DoubleBlockHalf.LOWER ? pos : pos.below(); }
 
 	// ---- standing and falling together ----
 
@@ -98,17 +95,12 @@ public final class StallBlock extends BaseEntityBlock {
 		return super.playerWillDestroy(level, pos, state, player);
 	}
 
-	/** Only the owner can break it. A stall without an owner is anybody's. */
-	static boolean mayBreak(Player player, BlockGetter level, BlockPos pos, BlockState state) {
-		StallEntity be = at(level, pos, state);
-		return be == null || be.owner() == null || be.mine(player);
-	}
-	@Override protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) { return mayBreak(player, level, pos, state) ? super.getDestroyProgress(state, player, level, pos) : 0; }
+	@Override protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) { return Stalls.mayBreak(player, level, pos, state) ? super.getDestroyProgress(state, player, level, pos) : 0; }
 
 	// ---- using ----
 
 	@Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-		StallEntity be = at(level, pos, state);
+		StallEntity be = Stalls.at(level, pos, state);
 		if (!(stack.getItem() instanceof DyeItem dye) || be == null || !be.mine(player) || state.getValue(COLOR) == dye.getDyeColor()) return InteractionResult.TRY_WITH_EMPTY_HAND;
 		if (level.isClientSide()) return InteractionResult.SUCCESS;
 		// The other half takes the colour over by itself, see updateShape.
@@ -119,15 +111,5 @@ public final class StallBlock extends BaseEntityBlock {
 		return InteractionResult.SUCCESS_SERVER;
 	}
 
-	@Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-		StallEntity be = at(level, pos, state);
-		if (be == null) return InteractionResult.PASS;
-		if (level.isClientSide()) { if (!be.mine(player) && be.owner() != null) open.accept(be.getBlockPos()); return InteractionResult.SUCCESS; }
-		if (player instanceof ServerPlayer p && !Away.is(p)) {
-			// Placed by a command or a machine: whoever comes first may have it.
-			if (be.owner() == null && Stalls.real(level)) be.setOwner(p.getUUID(), p.getGameProfile().name());
-			if (be.mine(p)) Stalls.openStock(p, be);
-		}
-		return InteractionResult.SUCCESS_SERVER;
-	}
+	@Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) { return Stalls.use(state, level, pos, player); }
 }

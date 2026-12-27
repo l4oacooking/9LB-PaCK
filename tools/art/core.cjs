@@ -7,6 +7,6 @@ module.exports = k => {
 		g.rect(5, 10, 6, 1, k.tone(k.CREAM, -3)); g.rect(7, 13, 2, 1, k.tone(k.BRASS, 2)); g.rect(7, 2, 2, 1, k.tone(k.BRASS, -1));
 		g.outline(k.hex('#1c0f07'));
 	});
-	k.item('phone', 'Phone', { recipe: { pattern: ['PGP', 'PRP', 'PIP'], key: { P: '#minecraft:planks', G: 'minecraft:glass_pane', R: 'minecraft:redstone', I: 'minecraft:iron_ingot' } } });
+	k.item('phone', 'Phone');
 	k.text('key.season.phone', 'Open phone');
 };

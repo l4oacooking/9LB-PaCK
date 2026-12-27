@@ -1,6 +1,7 @@
 package dev.season.test.arena;
 
 import dev.season.Season;
+import dev.season.api.Money;
 import dev.season.arena.Arena;
 import dev.season.arena.Tournament;
 import java.util.ArrayDeque;
@@ -9,6 +10,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,6 +28,8 @@ final class Script {
 	/** Enough for all scripts together; each step has its own limit. */
 	static final int LONG = 200_000;
 	private static final Deque<Script> WAITING = new ArrayDeque<>();
+	/** What the chat has said to everybody since this script began. */
+	private static final List<String> CHAT = new ArrayList<>();
 	private static Script now;
 	private static boolean started;
 
@@ -50,6 +54,7 @@ final class Script {
 		started = true;
 		// After the arena's own tick, because the mod has registered that one before.
 		ServerTickEvents.END_SERVER_TICK.register(server -> tick());
+		ServerMessageEvents.GAME_MESSAGE.register((server, message, overlay) -> CHAT.add(message.getString()));
 	}
 
 	private static void tick() {
@@ -74,8 +79,11 @@ final class Script {
 			// The last one may still be celebrating.
 			if (Arena.running() != null || Arena.deciding()) { if (++busy > 8000) throw new IllegalStateException("The tournament of the test before does not end"); return; }
 			busy = -1;
+			CHAT.clear();
+			// All these tests together take hours of play time, and a big game that starts by itself in the middle of another test would spoil it.
+			Arena.notSoon(server);
 		}
-		if (Arena.deciding() || Arena.running() != null && Arena.running().phase() == Tournament.Phase.LAND) land();
+		if (Arena.waitsForLand()) land();
 		while (!steps.isEmpty()) {
 			Step s = steps.peek();
 			if (!s.done.getAsBoolean()) {
@@ -105,6 +113,10 @@ final class Script {
 	Script idle(int ticks) { int[] n = { ticks }; return until("some ticks", ticks + 1, () -> n[0]-- <= 0); }
 	Script joins(Friend... all) { for (Friend f : all) until(f.profile.name() + " joins", 4000, () -> here(f)).run(() -> f.settleDown(t.getLevel())); return this; }
 	Script comesAgain(Friend f) { return until(f.profile.name() + " comes again", 4000, () -> here(f)); }
+	/** A new player has only $100. */
+	Script gets(Friend f, long money) { return run(() -> Money.earn(server, f.id(), money, Money.Source.GIFT, "Test")); }
+	/** How often the chat has said exactly this. */
+	long said(String line) { return CHAT.stream().filter(line::equals).count(); }
 	/** The first one starts it, the others say yes. Goes on when everybody is inside and waits for the countdown. */
 	Script play(String game, boolean own, long fee, Friend... all) {
 		run(() -> {

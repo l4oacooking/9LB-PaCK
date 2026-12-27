@@ -31,8 +31,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** The goods, the price and the owner of a stall. The players' games only know the kind and how much there is, not the 27 slots. */
+/** The goods, the price and the owner of a shop item or an old stall. The players' games only know the kind and how much there is, not the 27 slots. */
 public final class StallEntity extends BlockEntity {
 	public static final int SLOTS = 27;
 	private static final Codec<Ledger<ItemStack>> LEDGER = RecordCodecBuilder.create(i -> i.group(Codec.LONG.fieldOf("sales").forGetter(Ledger::sales),
@@ -52,9 +53,15 @@ public final class StallEntity extends BlockEntity {
 	// Only filled in the players' games.
 	private int seenCount;
 	private int seenMissing = -1;
+	/** What the player's game has worked out for drawing this. Null on the server. */
+	public Seen seen;
+	public interface Seen { VoxelShape outline(); }
 
-	public StallEntity(BlockPos pos, BlockState state) { super(Market.STALL_ENTITY, pos, state); }
+	public StallEntity(BlockPos pos, BlockState state) { super(state.is(Market.DISPLAY) ? Market.DISPLAY_ENTITY : Market.STALL_ENTITY, pos, state); }
 
+	/** Whether this is a shop item and not one of the old stalls. */
+	public boolean display() { return getType() == Market.DISPLAY_ENTITY; }
+	String word() { return display() ? "shop item" : "stall"; }
 	public Container stock() { return stock; }
 	public UUID owner() { return owner; }
 	public String ownerName() { return ownerName; }
@@ -139,7 +146,7 @@ public final class StallEntity extends BlockEntity {
 	 */
 	public void settle(long saved, int count, long now) {
 		if (!(level instanceof ServerLevel world) || saved == ledger.sales()) return;
-		Season.LOG.info("The stall at {} knows of {} sales, the money of {}: putting it right", worldPosition, ledger.sales(), saved);
+		Season.LOG.info("The shop at {} knows of {} sales, the money of {}: putting it right", worldPosition, ledger.sales(), saved);
 		if (saved > ledger.sales()) {
 			// The other way round, the money is newer: what was paid for is not here any more.
 			ledger = new Ledger<>(saved, ledger.recent());
@@ -169,7 +176,7 @@ public final class StallEntity extends BlockEntity {
 		}
 	}
 
-	/** Sends the present state to everybody who sees the stall. */
+	/** Sends the present state to everybody who sees it. */
 	void show() { if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS); }
 
 	@Override public void preRemoveSideEffects(BlockPos pos, BlockState state) {
@@ -177,7 +184,9 @@ public final class StallEntity extends BlockEntity {
 		going = true;
 		if (level instanceof ServerLevel world) {
 			Stalls.unlist(world, pos);
-			Containers.dropContents(world, pos, stock);
+			// A shop item lies in the owner's pockets again, wherever they are. In the copy of the world for a tournament they would have everything twice.
+			if (display() && owner != null && Stalls.real(world)) for (int i = 0; i < SLOTS; i++) Give.to(world.getServer(), owner, stock.removeItemNoUpdate(i));
+			else Containers.dropContents(world, pos, stock);
 		}
 	}
 

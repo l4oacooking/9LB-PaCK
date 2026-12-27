@@ -30,7 +30,7 @@ final class JoinScreen extends PanelScreen {
 		Talk.Call c = Live.call;
 		Theme.textRight(g, Live.clock(Live.callLeft()), px + pw - 12, py + 12, 40, Live.callLeft() < 200 ? Theme.AMBER : Theme.DIM);
 		card(g, c, cx, cy, cw, ch - 24);
-		Theme.bar(g, cx, cy + ch - 23, cw, 2, Live.callLeft() / 1200.0, Live.callLeft() < 200 ? Theme.AMBER : Theme.BRASS);
+		Theme.bar(g, cx, cy + ch - 23, cw, 2, Live.callPart(), Live.callLeft() < 200 ? Theme.AMBER : Theme.BRASS);
 	}
 
 	/** The height of the line that says what happens to one's things. */
@@ -41,8 +41,12 @@ final class JoinScreen extends PanelScreen {
 		int bottom = y + h;
 		y += Live.view(g, c.field(), x + 1, y + 1, w - 2, h - 23 - 24 - SAFE - 22 - Live.lines(c.rules(), w - 2) - 2);
 		g.renderItem(c.icon(), x + 2, y);
-		Theme.text(g, c.title(), x + 23, y, w - 24, Theme.TEXT);
-		Theme.text(g, c.starter().isEmpty() ? Live.where(c.field()) : c.starter() + " starts it. " + Live.where(c.field()), x + 23, y + 10, w - 24, Theme.DIM);
+		int title = Theme.text(g, c.title(), x + 23, y, w - 24, Theme.TEXT);
+		if (c.cost() > 0) {
+			// Two lines for three things: where it is goes beside the name.
+			Theme.textRight(g, Live.where(c.field()), x + w - 1, y, w - 32 - title, Theme.FAINT);
+			Theme.text(g, c.starter().isEmpty() ? Money.text(c.cost()) + " are in the pot already" : c.starter() + " put " + Money.text(c.cost()) + " into the pot", x + 23, y + 10, w - 24, Theme.BRASS_LIGHT);
+		} else Theme.text(g, (c.starter().isEmpty() ? c.byItself() ? "It starts by itself. " : "" : c.starter() + " starts it. ") + Live.where(c.field()), x + 23, y + 10, w - 24, Theme.DIM);
 		y += 23;
 		int facts = 24, people = 22;
 		int room = bottom - y - facts - SAFE - people;
@@ -50,8 +54,8 @@ final class JoinScreen extends PanelScreen {
 		y = bottom - facts - SAFE - people;
 		int third = (w - 4) / 3;
 		fact(g, "Fee", c.fee() == 0 ? "Free" : Money.text(c.fee()), x, y, third, Theme.TEXT);
-		// What the bank adds grows with the time people play, only the fees are certain.
-		fact(g, "To win", c.prize() == 0 ? "Glory" : (c.prize() > c.fee() * c.in().size() ? "Up to " : "") + Money.text(c.prize()), x + third + 2, y, third, Theme.GREEN);
+		// What the bank adds grows with the time people play, only what people have paid is certain.
+		fact(g, "To win", c.prize() == 0 ? "Glory" : (c.prize() > c.cost() + c.fee() * c.in().size() ? "Up to " : "") + Money.text(c.prize()), x + third + 2, y, third, Theme.GREEN);
 		fact(g, "Items", c.own() ? "Your own" : "Same for all", x + 2 * third + 4, y, w - 2 * third - 4, Theme.TEXT);
 		// What everybody asks before they press the button.
 		Theme.text(g, c.own() ? "Only copies. Your real things are safe at home." : "Your own things are kept safe at home.", x + 1, y + facts + 2, w - 2, Theme.DIM);

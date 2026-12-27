@@ -41,7 +41,7 @@ final class PlateRenderer<T extends BlockEntity> implements BlockEntityRenderer<
 		else if (be instanceof TrophyBlockEntity trophy) {
 			Engraving e = trophy.stack().get(Contests.ENGRAVING);
 			s.floor = false;
-			s.lines = e == null ? List.of() : List.of(new Line(e.award(), 3.1f, 1, 6.3f, SOFT), new Line(e.winner(), 1.95f, 1.15f, 6.3f, ENGRAVED));
+			s.lines = e == null ? List.of() : List.of(new Line(e.award(), 3.1f, 1.05f, 6.3f, ENGRAVED), new Line(e.winner(), 1.95f, 1.15f, 6.3f, ENGRAVED));
 		}
 	}
 

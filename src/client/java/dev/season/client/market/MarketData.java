@@ -6,6 +6,8 @@ import dev.season.client.ClientNet;
 import dev.season.client.ui.Theme;
 import dev.season.market.Group;
 import dev.season.market.MarketNet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -15,9 +17,12 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 
 /** What the server has told us about the market, and small things all its menus draw. */
 final class MarketData {
@@ -27,7 +32,7 @@ final class MarketData {
 	static int offers;
 	static long balance;
 	private static long arrived;
-	/** Licences whose page has already opened by itself, because a stall lacks them. */
+	/** Licences whose page has already opened by itself, because a shop item lacks them. */
 	static final java.util.Set<Group> TOLD = java.util.EnumSet.noneOf(Group.class);
 
 	private MarketData() {}
@@ -45,6 +50,17 @@ final class MarketData {
 	static String left(dev.season.market.Deal deal, int packs) { return packs + (deal.amount() == 1 ? " left" : packs == 1 ? " pack left" : " packs left"); }
 	/** "4:07" */
 	static String clock(long ticks) { long s = Math.max(0, ticks) / 20; return s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
+
+	/** What makes this one special: enchantments, effects, what is inside, how worn it is. The part of its tooltip below the name. */
+	static List<String> details(ItemStack stack) {
+		Minecraft mc = Minecraft.getInstance();
+		List<Component> all = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL);
+		List<String> out = new ArrayList<>();
+		// After an empty line come the numbers that every such thing has.
+		for (int i = 1; i < all.size() && !all.get(i).getString().isBlank(); i++) out.add(all.get(i).getString().strip());
+		if (stack.isDamaged()) out.add(stack.getMaxDamage() - stack.getDamageValue() + " of " + stack.getMaxDamage() + " uses left");
+		return out;
+	}
 
 	static ItemStack item(String name) { return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(name))); }
 

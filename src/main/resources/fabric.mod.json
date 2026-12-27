@@ -12,6 +12,7 @@
 	"entrypoints": {
 		"main": [
 			"dev.season.Season",
+			"dev.season.update.SameVersion",
 			"dev.season.arena.Arena",
 			"dev.season.bank.Bank",
 			"dev.season.market.Market",
@@ -28,6 +29,7 @@
 		"client": [
 			"dev.season.client.SeasonClient",
 			"dev.season.client.look.StartScreen",
+			"dev.season.client.look.Borderless",
 			"dev.season.client.update.UpdateClient",
 			"dev.season.client.arena.ArenaClient",
 			"dev.season.client.bank.BankClient",
@@ -41,7 +43,8 @@
 			"dev.season.client.museum.MuseumClient",
 			"dev.season.client.concerts.ConcertsClient",
 			"dev.season.client.contests.ContestsClient"
-		]
+		],
+		"sodium:config_api_user": ["dev.season.client.look.VideoSettings"]
 	},
 	"mixins": [
 		"season.mixins.json",
@@ -57,6 +60,10 @@
 		},
 		{
 			"config": "season.look.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "season.phone.client.mixins.json",
 			"environment": "client"
 		}
 	],

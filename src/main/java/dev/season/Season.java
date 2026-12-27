@@ -48,7 +48,8 @@ public class Season implements ModInitializer {
 	/** Minimaps know this message (Xaero's and those that follow it): no caves and no players on the map. Nobody may find hidden chests or each other with it. */
 	private static final String FAIR_MAP = "\u00a7f\u00a7a\u00a7i\u00a7r\u00a7x\u00a7a\u00a7e\u00a7r\u00a7o";
 
-	public static final PhoneItem PHONE = item("phone", PhoneItem::new, new Item.Properties().stacksTo(1));
+	/** Only a picture, see {@link PhoneItem}. */
+	public static final PhoneItem PHONE = hiddenItem("phone", PhoneItem::new, new Item.Properties().stacksTo(1));
 
 	public static Identifier id(String path) { return Identifier.fromNamespaceAndPath(ID, path); }
 

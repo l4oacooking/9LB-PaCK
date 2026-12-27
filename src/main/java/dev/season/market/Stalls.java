@@ -32,12 +32,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
-/** Buying at stalls, and the list of all stalls in the world. The list is there because most stalls are in places that are not loaded. */
+/** Everything that shop items and the old stalls have in common: using them, buying, and the list of all in the world. The list is there because most are in places that are not loaded. */
 public final class Stalls {
 	/** What the app knows about a stall. The stall itself is the truth, this is a copy. @param at the counter @param count pieces in stock @param needs licences for it; worked out by the stall, because this light copy of a full box has lost what is inside @param sales see {@link Ledger}; players are not told */
 	public record Entry(GlobalPos at, UUID owner, ItemStack kind, int amount, long price, int count, List<Group> needs, long sales) {
@@ -73,6 +77,31 @@ public final class Stalls {
 
 	/** Not a copy of the world for a tournament. */
 	static boolean real(Level level) { return !level.dimension().identifier().getNamespace().equals(Season.ID); }
+
+	/** What is sold at this block, or null if it is no shop item and no stall. */
+	public static StallEntity at(BlockGetter level, BlockPos pos, BlockState state) {
+		if (state.getBlock() instanceof StallBlock) pos = StallBlock.counter(state, pos); else if (!(state.getBlock() instanceof DisplayBlock)) return null;
+		return level.getBlockEntity(pos) instanceof StallEntity be ? be : null;
+	}
+
+	/** Only the owner can break it. One without an owner is anybody's. */
+	static boolean mayBreak(Player player, BlockGetter level, BlockPos pos, BlockState state) {
+		StallEntity be = at(level, pos, state);
+		return be == null || be.owner() == null || be.mine(player);
+	}
+
+	/** A right click: the owner gets the stock, everybody else the price. */
+	static InteractionResult use(BlockState state, Level level, BlockPos pos, Player player) {
+		StallEntity be = at(level, pos, state);
+		if (be == null) return InteractionResult.PASS;
+		if (level.isClientSide()) { if (!be.mine(player) && be.owner() != null) StallBlock.open.accept(be.getBlockPos()); return InteractionResult.SUCCESS; }
+		if (player instanceof ServerPlayer p && !Away.is(p)) {
+			// Placed by a command or a machine: whoever comes first may have it.
+			if (be.owner() == null && real(level)) be.setOwner(p.getUUID(), p.getGameProfile().name());
+			if (be.mine(p)) openStock(p, be);
+		}
+		return InteractionResult.SUCCESS_SERVER;
+	}
 
 	// ---- the list ----
 
@@ -131,7 +160,7 @@ public final class Stalls {
 	// ---- the owner ----
 
 	static void openStock(ServerPlayer player, StallEntity be) {
-		player.openMenu(new SimpleMenuProvider((id, bag, p) -> new StallMenu(id, bag, be), Component.literal("My stall")))
+		player.openMenu(new SimpleMenuProvider((id, bag, p) -> new StallMenu(id, bag, be), Component.literal(be.display() ? "My shop item" : "My stall")))
 			.ifPresent(id -> Net.send(player, new MarketNet.Stock(id, be.getBlockPos())));
 	}
 
@@ -148,7 +177,7 @@ public final class Stalls {
 	/** Sets the price at the stall whose stock the player has open. Returns why not, or null. */
 	public static String price(ServerPlayer player, int amount, long price) {
 		if (Away.is(player)) return "Not during a tournament.";
-		if (!(player.containerMenu instanceof StallMenu m) || m.stall() == null || !m.stillValid(player)) return "This stall is gone.";
+		if (!(player.containerMenu instanceof StallMenu m) || m.stall() == null || !m.stillValid(player)) return "This is gone.";
 		StallEntity be = m.stall();
 		if (be.kind().isEmpty()) return "Put something in first.";
 		String problem = Deal.problem(amount, price, StallEntity.SLOTS, be.kind().getMaxStackSize());
@@ -167,9 +196,9 @@ public final class Stalls {
 		if (Away.is(buyer)) return "Not during a tournament.";
 		if (buyer.isSpectator() || !Net.near(buyer, at)) return "You are too far away.";
 		ServerLevel level = buyer.level();
-		if (!(level.getBlockEntity(at) instanceof StallEntity be) || !real(level)) return "This stall is gone.";
+		if (!(level.getBlockEntity(at) instanceof StallEntity be) || !real(level)) return "This is gone.";
 		if (be.owner() == null || be.kind().isEmpty()) return "There is nothing to buy here.";
-		if (be.mine(buyer)) return "This is your own stall.";
+		if (be.mine(buyer)) return "This is your own " + be.word() + ".";
 		if (be.revision() != revision) return "The owner just changed it. Look again.";
 		if (be.missing().isPresent()) return "Closed: no licence for this any more.";
 		MinecraftServer server = level.getServer();
@@ -190,7 +219,7 @@ public final class Stalls {
 		sale.what = kind;
 		sale.soldOut = be.deal().packs(be.count()) == 0;
 		level.playSound(null, at, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, .6f, 1.4f);
-		level.sendParticles(ParticleTypes.HAPPY_VILLAGER, at.getX() + .5, at.getY() + 1.3, at.getZ() + .5, 6, .35, .2, .35, 0);
+		level.sendParticles(ParticleTypes.HAPPY_VILLAGER, at.getX() + .5, at.getY() + (be.display() ? .5 : 1.3), at.getZ() + .5, 6, .35, .2, .35, 0);
 		return null;
 	}
 

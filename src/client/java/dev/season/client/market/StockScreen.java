@@ -39,7 +39,7 @@ final class StockScreen extends AbstractContainerScreen<StallMenu> {
 	private long until;
 
 	StockScreen(StallMenu menu, Inventory bag) {
-		super(menu, bag, Component.literal("My stall"));
+		super(menu, bag, Component.literal(net.minecraft.client.Minecraft.getInstance().level.getBlockEntity(menu.pos) instanceof StallEntity be && !be.display() ? "My stall" : "My shop item"));
 		imageWidth = W;
 		imageHeight = H;
 	}
@@ -148,7 +148,7 @@ final class StockScreen extends AbstractContainerScreen<StallMenu> {
 	@Override protected void renderBg(GuiGraphics g, float partial, int mouseX, int mouseY) {
 		int x = leftPos, y = topPos;
 		Theme.body(g, x, y, W, H, 6);
-		Theme.text(g, "My stall", x + 12, y + 12, 120, Theme.BRASS_LIGHT);
+		Theme.text(g, getTitle().getString(), x + 12, y + 12, 120, Theme.BRASS_LIGHT);
 		g.fill(x + 12, y + 22, x + W - 12, y + 23, Theme.LINE);
 		for (Slot s : menu.slots) MarketData.slot(g, x + s.x, y + s.y);
 		StallEntity be = stall();
@@ -164,13 +164,13 @@ final class StockScreen extends AbstractContainerScreen<StallMenu> {
 		Theme.text(g, "Pack of", left, y + 50, 40, Theme.DIM);
 		Theme.text(g, "for $", left + 75, y + 50, 30, Theme.DIM);
 		Theme.text(g, status(be), left, y + 66, w - (be.missing().isPresent() ? 50 : 0), color(be));
-		Theme.text(g, hint(be), left, y + 76, w - (be.missing().isPresent() ? 50 : 0), Theme.FAINT);
+		Theme.text(g, hint(be), left, y + 76, w - (be.missing().isPresent() ? 50 : 0), be.missing().isPresent() ? Theme.TEXT : Theme.FAINT);
 	}
 
 	private String status(StallEntity be) {
 		int packs = be.deal().packs(be.count());
 		if (be.kind().isEmpty()) return "It also sells while you are away.";
-		if (be.missing().isPresent()) return "Needs \"" + be.missing().get().title + "\"";
+		if (be.missing().isPresent()) return "You need this licence:";
 		if (!be.deal().set()) return "Now type a price for a pack.";
 		if (packs == 0) return be.count() == 0 ? "Sold out. Fill it up again." : "Not enough left for a pack.";
 		return packs + (packs == 1 ? " pack" : " packs") + " on sale, " + Money.text(be.deal().price() * packs) + " in all.";
@@ -178,7 +178,7 @@ final class StockScreen extends AbstractContainerScreen<StallMenu> {
 	private int color(StallEntity be) { return be.kind().isEmpty() ? Theme.DIM : be.missing().isPresent() || be.deal().packs(be.count()) == 0 ? Theme.AMBER : Theme.GREEN; }
 
 	private String hint(StallEntity be) {
-		if (be.missing().isPresent()) return "Nobody can buy without it.";
+		if (be.missing().isPresent()) return be.missing().get().title;
 		MarketNet.Compare c = MarketData.compare;
 		if (be.kind().isEmpty() || c.kind().isEmpty() || !c.kind().is(be.kind().getItem())) return "";
 		String bank = MarketData.cents(c.bank()), other = MarketData.cents(c.other());

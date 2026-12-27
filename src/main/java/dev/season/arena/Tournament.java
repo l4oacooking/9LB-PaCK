@@ -43,7 +43,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * One tournament from the moment the minute of deciding is over until everybody is home again. It does everything that is the same for all games; the {@link Round} only knows its own rules.
- * A mistake in a round never hurts anybody: it ends the match, everybody gets the fee back and goes home.
+ * A mistake in a round never hurts anybody: it ends the match, everybody gets back what they have paid and goes home.
  */
 public final class Tournament implements Match {
 	public enum Phase { /** The land is being made. */ LAND, /** The round builds. */ BUILD, /** Everybody is inside, nobody can move. */ COUNTDOWN, PLAY, /** The winner is celebrated. */ END, OVER }
@@ -54,7 +54,9 @@ public final class Tournament implements Match {
 	private static final int LONGEST_WAIT = 4 * 60 * 20;
 
 	final Game game;
-	final long fee;
+	final long fee, cost;
+	/** Who has paid the cost. Until everybody is inside it only takes place with them; after that the money belongs to the winner. */
+	private final UUID host;
 	private final MinecraftServer server;
 	private final boolean own;
 	private final Place place;
@@ -88,6 +90,8 @@ public final class Tournament implements Match {
 		this.server = server;
 		game = lobby.game;
 		fee = lobby.fee;
+		cost = lobby.cost;
+		host = lobby.starter;
 		own = lobby.own;
 		this.place = place;
 		planned = new LinkedHashSet<>(lobby.in());
@@ -104,6 +108,8 @@ public final class Tournament implements Match {
 	public long prize() { return paid >= 0 ? paid : Records.pot(server) + bank(Prizes.FULL); }
 	/** What the bank adds if whoever is still inside stays until this tick of the match. */
 	private long bank(int until) { return Records.bank(server, game.id(), played.stream().map(u -> stayed.getOrDefault(u, until)).toList()); }
+	/** What the side of their screen says. */
+	public List<String> boardOf(ServerPlayer p) { return boards.getOrDefault(p.getUUID(), board); }
 	boolean started() { return phase.ordinal() >= Phase.COUNTDOWN.ordinal(); }
 
 	// ---- the way through a match
@@ -118,10 +124,10 @@ public final class Tournament implements Match {
 						Season.LOG.error("The land for the tournament {} is only at {}% after {} seconds", game.id(), place.percent(), ticks / 20);
 						cancel("Making the land for it took too long. Try it again in a minute.");
 					}
-					else tooFew(planned.size());
+					else stops(planned);
 				}
 				case BUILD -> {
-					if (tooFew(planned.size())) return;
+					if (stops(planned)) return;
 					if (round.prepare()) enter();
 					else if (ticks > LONGEST_WAIT) throw new IllegalStateException("The round did not get ready");
 				}
@@ -157,6 +163,13 @@ public final class Tournament implements Match {
 		return true;
 	}
 
+	/** The same as long as nobody plays yet, when the one who pays for it must be there, too. */
+	private boolean stops(Collection<UUID> who) {
+		if (cost == 0 || who.contains(host)) return tooFew(who.size());
+		cancel(Players.name(server, host) + ", who started it, is not coming.");
+		return true;
+	}
+
 	/** Everybody goes in within one tick: pockets, fees, one save of the whole world, then one after the other. */
 	private void enter() {
 		List<ServerPlayer> ready = new ArrayList<>();
@@ -168,7 +181,7 @@ public final class Tournament implements Match {
 			else if (!Money.has(server, who, fee)) no(p, "You could not join, because you do not have the fee of " + Money.text(fee) + " any more.");
 			else ready.add(p);
 		}
-		if (tooFew(ready.size())) return;
+		if (stops(ready.stream().map(ServerPlayer::getUUID).toList())) return;
 		for (ServerPlayer p : ready) Arena.pocket(p);
 		for (ServerPlayer p : List.copyOf(ready)) if (!Records.pay(server, p.getUUID(), fee, game.title())) ready.remove(p);
 		// What is kept and what the world looks like must be from the same moment. Otherwise a crash could bring back things that are also still lying in a chest.
@@ -187,7 +200,7 @@ public final class Tournament implements Match {
 				no(p, "You could not join, because your things could not be kept safe. Nothing of yours was touched.");
 			}
 		}
-		if (tooFew(inside.size())) return;
+		if (stops(inside.keySet())) return;
 		go(Phase.COUNTDOWN);
 		for (ServerPlayer p : alive()) round.enter(p);
 	}
@@ -207,7 +220,7 @@ public final class Tournament implements Match {
 	private boolean decided() { return winners != null || why != null; }
 
 	private void finish() {
-		if (winners == null || winners.isEmpty()) { paid = 0; cancelled(why == null ? "Nobody has won." : why); go(Phase.END); return; }
+		if (winners == null || winners.isEmpty()) { cancelled(why == null ? "Nobody has won." : why); paid = 0; go(Phase.END); return; }
 		long bank = bank(ticks), pot = Records.pot(server) + bank;
 		paid = pot;
 		if (bank > 0) Records.bankPays(server, game.id(), ticks);
@@ -236,20 +249,24 @@ public final class Tournament implements Match {
 		return names.size() < 2 ? String.join("", names) : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
 	}
 
-	/** Stops it before it is decided. Everybody gets the fee back. */
+	/** Stops it before it is decided. Everybody gets back what they have paid. */
 	void cancel(String reason) {
 		cancelled(reason);
 		close();
 	}
 	private void cancelled(String reason) {
 		Records.refundAll(server);
+		// After it was decided there is nothing left to give back.
+		boolean back = paid < 0;
 		Set<UUID> all = new LinkedHashSet<>(planned);
 		all.addAll(inside.keySet());
 		all.addAll(played);
 		for (UUID who : all) {
 			ServerPlayer p = Players.online(server, who);
-			if (p != null) Notify.send(p, Arena.APP, game.title(), reason + (fee > 0 ? " Everybody has their " + Money.text(fee) + " back." : ""));
+			if (p != null && !(cost > 0 && who.equals(host))) Notify.send(p, Arena.APP, game.title(), reason + (fee > 0 && back ? " Everybody has their " + Money.text(fee) + " back." : ""));
 		}
+		// Also if they have left: they want to know where their money is.
+		if (cost > 0) Notify.send(server, host, Arena.APP, game.title(), reason + (back ? " You have your " + Money.text(cost) + " back" + (fee > 0 ? ", and everybody the fee." : ".") : ""));
 		title(null, "It is over", reason);
 	}
 
@@ -407,7 +424,7 @@ public final class Tournament implements Match {
 				game.title(), phase == Phase.COUNTDOWN ? COUNTDOWN - ticks : 0, phase == Phase.PLAY ? timeLeft() : 0, phase == Phase.END, alive));
 		}
 		for (ServerPlayer p : everyone()) {
-			List<String> lines = boards.getOrDefault(p.getUUID(), board);
+			List<String> lines = boardOf(p);
 			if (!lines.equals(shown.put(p.getUUID(), lines))) Net.send(p, new Talk.Board(lines));
 		}
 	}

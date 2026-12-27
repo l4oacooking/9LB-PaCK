@@ -23,16 +23,21 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /** Talking to somebody who works: what they cost, the haggling, the handshake. The player's game only says what was clicked; every price is worked out here. */
 public final class Talk {
 	public enum Kind { NONE, DIG, GOODS }
-	/** FREE = asks for work, OTHER = works for somebody else, DIGGING and FETCHING = works for you, HAS = has your goods, REFUSES = is offended. */
-	public enum Status { FREE, OTHER, DIGGING, FETCHING, HAS, REFUSES }
-	public enum What { STICK, STOP, TAKE, BYE }
+	/** FREE = asks for work, OTHER = works for somebody else, DIGGING and FETCHING = works for you, REFUSES = is offended. */
+	public enum Status { FREE, OTHER, DIGGING, FETCHING, REFUSES }
+	/** COME = comes along, STAY = lives here from now on, BACK = goes back to the village. */
+	public enum What { STICK, STOP, BYE, COME, STAY, BACK }
 
 	/** What the player wants. {@code up} and {@code down} make the marked box higher and deeper; below 0 = as it is on the stick. */
 	public record Wish(Kind kind, int goods, int stacks, Pace pace, int up, int down) {
@@ -91,9 +96,10 @@ public final class Talk {
 	 * All the menu shows.
 	 * @param open opens the menu; else it is only brought up to date @param price what they ask now, 0 = no price yet @param full the price before haggling @param problem why there is no deal, or empty @param over nothing more to haggle
 	 * @param perStack what a stack of each of the {@link Goods} costs at normal pace, before haggling @param about a few words on the job that runs, and {@code progress} from 0 to 1
+	 * @param come,stay,back which of the three this player can tell them now @param tie who they are with, or why they cannot come along, or empty
 	 */
 	public record View(UUID worker, String name, Trade trade, Mood mood, String line, Status status, boolean open, int deals, boolean stick, String chest, long balance, String about, float progress,
-		Wish wish, Optional<Hole> hole, long price, long full, long ticks, String problem, boolean over, List<Long> perStack) implements CustomPacketPayload {
+		Wish wish, Optional<Hole> hole, long price, long full, long ticks, String problem, boolean over, List<Long> perStack, boolean come, boolean stay, boolean back, String tie) implements CustomPacketPayload {
 		public static final Type<View> TYPE = Net.type("workers_view");
 		private static final StreamCodec<RegistryFriendlyByteBuf, Item> ITEM = ByteBufCodecs.registry(Registries.ITEM);
 		static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.of((b, v) -> {
@@ -108,6 +114,7 @@ public final class Talk {
 			b.writeVarLong(v.price); b.writeVarLong(v.full); b.writeVarLong(v.ticks); b.writeUtf(v.problem); b.writeBoolean(v.over);
 			b.writeVarInt(v.perStack.size());
 			for (long l : v.perStack) b.writeVarLong(l);
+			b.writeBoolean(v.come); b.writeBoolean(v.stay); b.writeBoolean(v.back); b.writeUtf(v.tie);
 		}, b -> {
 			UUID worker = b.readUUID(); String name = b.readUtf(); Trade trade = b.readEnum(Trade.class); Mood mood = b.readEnum(Mood.class); String line = b.readUtf(); Status status = b.readEnum(Status.class); boolean open = b.readBoolean();
 			int deals = b.readVarInt(); boolean stick = b.readBoolean(); String chest = b.readUtf(); long balance = b.readVarLong(); String about = b.readUtf(); float progress = b.readFloat(); Wish wish = Wish.CODEC.decode(b);
@@ -121,7 +128,7 @@ public final class Talk {
 			long price = b.readVarLong(), full = b.readVarLong(), ticks = b.readVarLong(); String problem = b.readUtf(); boolean over = b.readBoolean();
 			List<Long> perStack = new ArrayList<>();
 			for (int i = b.readVarInt(); i > 0; i--) perStack.add(b.readVarLong());
-			return new View(worker, name, trade, mood, line, status, open, deals, stick, chest, balance, about, progress, wish, hole, price, full, ticks, problem, over, List.copyOf(perStack));
+			return new View(worker, name, trade, mood, line, status, open, deals, stick, chest, balance, about, progress, wish, hole, price, full, ticks, problem, over, List.copyOf(perStack), b.readBoolean(), b.readBoolean(), b.readBoolean(), b.readUtf());
 		});
 		@Override public Type<View> type() { return TYPE; }
 	}
@@ -129,13 +136,17 @@ public final class Talk {
 	/** Who a player talks to, and what was said last. */
 	private static final class Chat {
 		final UUID worker;
+		/** With the stick, from anywhere. They stay where they are, and maybe nobody is there to see them. */
+		final boolean afar;
+		/** What the menu showed last. */
+		Status shown;
 		Wish wish = Wish.NONE;
 		String line = "";
 		Mood mood = Mood.CALM;
 		/** The hand is out, but the hole has to be looked at once more first. */
 		Deal shake;
 		int stickAt = -200;
-		Chat(UUID worker) { this.worker = worker; }
+		Chat(UUID worker, boolean afar) { this.worker = worker; this.afar = afar; }
 	}
 
 	/** What somebody found out about a marked hole. {@code found} is empty while the chunks are being loaded. */
@@ -172,16 +183,25 @@ public final class Talk {
 
 	static void close(ServerPlayer player, UUID worker) { if (with(player, worker)) { CHATS.remove(player.getUUID()); Net.send(player, new Closed(worker)); } }
 
-	private static boolean near(ServerPlayer player, UUID worker) {
-		Worker b = Crew.body(worker);
-		return b != null && b.level() == player.level() && player.isAlive() && !player.isSpectator() && !Away.is(player) && b.distanceToSqr(player) < 10 * 10;
+	/** Whether they can still hear each other. */
+	private static boolean near(ServerPlayer player, Chat c) {
+		if (!player.isAlive() || player.isSpectator() || Away.is(player)) return false;
+		if (c.afar) return MarkingStick.has(player, c.worker);
+		Worker b = Crew.body(c.worker);
+		return b != null && b.level() == player.level() && b.distanceToSqr(player) < 10 * 10;
+	}
+
+	/** A sound of theirs. From afar it comes out of the stick. */
+	private static void voice(ServerPlayer player, Chat c, SoundEvent what, float pitch) {
+		Entity from = c.afar || Crew.body(c.worker) == null ? player : Crew.body(c.worker);
+		from.level().playSound(null, from.getX(), from.getY(), from.getZ(), what, SoundSource.NEUTRAL, c.afar ? 0.4f : 0.75f, pitch);
 	}
 
 	/** The talk a message belongs to, or null if there is none or it has got too far for talking. */
 	private static Chat chat(ServerPlayer player, UUID worker) {
 		Chat c = CHATS.get(player.getUUID());
 		if (c == null || !c.worker.equals(worker) || Crew.person(player.level().getServer(), worker) == null) return null;
-		if (!near(player, worker)) { close(player, worker); return null; }
+		if (!near(player, c)) { close(player, worker); return null; }
 		return c;
 	}
 
@@ -190,8 +210,22 @@ public final class Talk {
 	/** Right-click on somebody. */
 	public static void open(ServerPlayer player, Worker body) {
 		Person p = Crew.person(player.level().getServer(), body.person);
-		if (p == null || player.isSpectator() || Away.is(player)) return;
-		Chat c = new Chat(p.id());
+		if (p != null && !player.isSpectator() && !Away.is(player)) begin(player, p, false);
+	}
+
+	/** Right-click into the sky with the stick. Returns what to tell the player if there is no talk, else an empty text. */
+	static String call(ServerPlayer player, UUID worker) {
+		Person p = Crew.person(player.level().getServer(), worker);
+		long now = now(player);
+		if (p == null) return "Nobody answers. Get a stick from somebody in a village.";
+		if (p.lostUntil() > now) return p.name() + " is not well. Try again in " + Clock.text(p.lostUntil() - now) + ".";
+		if (status(p, player) == Status.REFUSES) return p.name() + " does not answer. Still angry, for " + Clock.text(p.customer(player.getUUID()).doneUntil() - now) + ".";
+		begin(player, p, true);
+		return "";
+	}
+
+	private static void begin(ServerPlayer player, Person p, boolean afar) {
+		Chat c = new Chat(p.id(), afar);
 		CHATS.put(player.getUUID(), c);
 		LOOKS.remove(player.getUUID());
 		String name = player.getGameProfile().name();
@@ -201,11 +235,10 @@ public final class Talk {
 			case REFUSES -> Lines.When.REFUSES;
 			case OTHER -> Lines.When.BUSY;
 			case DIGGING -> Lines.When.WORKING;
-			case FETCHING -> Lines.When.AWAY;
-			case HAS -> Lines.When.BACK;
-			case FREE -> Crew.visits(p.id(), player.getUUID()) ? Lines.When.COMING : p.customer(player.getUUID()).deals() > 0 ? Lines.When.HELLO_FRIEND : Lines.When.HELLO;
-		}, s == Status.OTHER ? Players.name(player.level().getServer(), p.job().get().customer()) : s == Status.HAS ? p.job().flatMap(Job::errand).map(Errands::title).orElse("") : name);
-		if (s == Status.REFUSES) body.sigh(0.9f); else body.level().playSound(null, body, net.minecraft.sounds.SoundEvents.VILLAGER_AMBIENT, net.minecraft.sounds.SoundSource.NEUTRAL, 0.7f, 0.85f + RANDOM.nextFloat() * 0.2f);
+			case FETCHING -> Lines.When.FETCHING;
+			case FREE -> p.onTheWay() ? Lines.When.ON_THE_WAY : afar ? Lines.When.CALLED : p.customer(player.getUUID()).deals() > 0 ? Lines.When.HELLO_FRIEND : Lines.When.HELLO;
+		}, s == Status.OTHER ? Players.name(player.level().getServer(), p.job().map(Job::customer).orElseGet(() -> p.guest().orElseThrow().host())) : name);
+		if (s == Status.REFUSES) voice(player, c, SoundEvents.VILLAGER_NO, 0.9f); else voice(player, c, SoundEvents.VILLAGER_AMBIENT, 0.85f + RANDOM.nextFloat() * 0.2f);
 		show(player, c, true);
 	}
 
@@ -246,14 +279,13 @@ public final class Talk {
 		c.mood = a.next().mood();
 		say(c, Lines.When.valueOf(a.reply().name()), "");
 		Worker body = Crew.body(p.id());
-		body.face(a.next().mood(), 100);
+		if (body != null) body.face(a.next().mood(), 100);
 		switch (a.reply()) {
-			case LOWER, LAST_YES, LAUGHED_LOWER -> body.yes(1.05f);
-			case ANGRY, DONE -> { body.sigh(0.7f); body.steam(); }
-			default -> body.sigh(1);
+			case LOWER, LAST_YES, LAUGHED_LOWER -> voice(player, c, SoundEvents.VILLAGER_YES, 1.05f);
+			case ANGRY, DONE -> { voice(player, c, SoundEvents.VILLAGER_NO, 0.7f); if (body != null) body.steam(); }
+			default -> voice(player, c, SoundEvents.VILLAGER_NO, 1);
 		}
 		show(player, c, false);
-		if (done && Crew.visits(p.id(), player.getUUID())) Crew.later(player.level().getServer(), 40, () -> Crew.leave(player.level().getServer(), p.id()));
 	}
 
 	private static void deal(ServerPlayer player, Chat c, Wish wish, long seen) {
@@ -270,31 +302,24 @@ public final class Talk {
 		Worker body = Crew.body(p.id());
 		ItemStack stick = MarkingStick.find(player, p.id());
 		Plan plan = MarkingStick.plan(stick);
-		ServerLevel level = player.level();
 		Job job;
 		if (wish.kind == Kind.DIG) {
 			Optional<BlockPos> chest = plan.chest().filter(x -> Digging.away(o.look.box, net.minecraft.world.phys.Vec3.atCenterOf(x)) <= Digging.CHEST_FAR);
 			job = new Job(player.getUUID(), price, wish.pace, plan.dim().orElseThrow(), player.blockPosition(), chest, Optional.of(Job.Dig.start(o.look.box, o.look.found.effort(), o.look.found.blocks())), Optional.empty(), List.of());
 		} else {
-			Goods g = Goods.ALL.get(wish.goods);
-			boolean chest = plan.chest().isPresent();
-			job = new Job(player.getUUID(), price, wish.pace, chest ? plan.dim().orElse(level.dimension()) : level.dimension(), body.blockPosition(), plan.chest(), Optional.empty(),
-				Optional.of(new Job.Errand(g.id(), count(wish), now, now + o.ticks, false, 0, false)), List.of());
+			job = new Job(player.getUUID(), price, wish.pace, p.home().dimension(), p.home().pos(), Optional.empty(), Optional.empty(), Optional.of(new Job.Errand(Goods.ALL.get(wish.goods).id(), count(wish), now, now + o.ticks, false)), List.of());
 		}
 		// The money goes and the job is there, both or none of it.
-		if (!Money.spend(server, player.getUUID(), price, p.name() + (wish.kind == Kind.DIG ? ": digging" : ": " + Errands.title(job.errand().orElseThrow())))) { say(c, Lines.When.NO_MONEY, ""); body.sigh(1); show(player, c, false); return; }
+		if (!Money.spend(server, player.getUUID(), price, p.name() + (wish.kind == Kind.DIG ? ": digging" : ": " + Errands.title(job.errand().orElseThrow())))) { say(c, Lines.When.NO_MONEY, ""); voice(player, c, SoundEvents.VILLAGER_NO, 1); show(player, c, false); return; }
 		Person.Customer old = p.customer(player.getUUID());
 		Crew.save(server, p.with(player.getUUID(), new Person.Customer(old.deals(), Optional.empty(), old.doneUntil())).with(job));
-		if (!stick.isEmpty()) stick.set(Workers.PLAN, (wish.kind == Kind.DIG ? plan.withoutCorners() : plan).of(p.id(), p.name()));
+		if (wish.kind == Kind.DIG && !stick.isEmpty()) stick.set(Workers.PLAN, plan.withoutCorners().of(p.id(), p.name()));
 		c.mood = Mood.HAPPY;
-		say(c, Lines.When.DEAL, "");
-		body.yes(1.1f);
-		body.face(Mood.HAPPY, 200);
-		body.idle = false;
-		body.act(Worker.Act.STAND);
+		say(c, wish.kind == Kind.DIG ? Lines.When.DEAL : Lines.When.DEAL_GOODS, "");
+		voice(player, c, SoundEvents.VILLAGER_YES, 1.1f);
+		// With goods to get they stay where they are. To a hole they walk, see Digging.
+		if (body != null) { body.face(Mood.HAPPY, 200); body.act(Worker.Act.STAND); }
 		show(player, c, false);
-		// Is the hole far away, they walk off and are there a little later.
-		if (wish.kind == Kind.DIG && Digging.near(job, body)) Crew.stay(p.id()); else Crew.leave(server, p.id());
 	}
 
 	private static void act(ServerPlayer player, Chat c, What what) {
@@ -310,19 +335,30 @@ public final class Talk {
 				c.stickAt = server.getTickCount();
 				if (stick.isEmpty()) Give.to(player, MarkingStick.of(p)); else stick.set(Workers.PLAN, MarkingStick.plan(stick).of(p.id(), p.name()));
 				say(c, Lines.When.STICK, "");
-				Crew.body(p.id()).swing(InteractionHand.MAIN_HAND);
+				if (!c.afar) Crew.body(p.id()).swing(InteractionHand.MAIN_HAND);
 			}
 			case STOP -> { if (s == Status.DIGGING) { Crew.stop(server, p, p.name() + " stopped digging"); say(c, Lines.When.STOPPED, ""); } }
-			case TAKE -> {
-				if (s != Status.HAS) break;
-				Crew.body(p.id()).swing(InteractionHand.MAIN_HAND);
-				Crew.took(server, p, p.job().orElseThrow(), player);
-				say(c, Lines.When.THANKS, "");
-				c.mood = Mood.HAPPY;
-			}
 			case BYE -> {}
+			case COME -> { if (can(player, c, p, Guest.Step.COME) == Guest.Can.YES) { Crew.come(player, p, Crew.body(p.id())); c.mood = Mood.HAPPY; say(c, Lines.When.COMES, ""); voice(player, c, SoundEvents.VILLAGER_YES, 1); } }
+			case STAY -> {
+				if (can(player, c, p, Guest.Step.STAY) != Guest.Can.YES) break;
+				boolean stays = Crew.stay(player, p, Crew.body(p.id()));
+				say(c, stays ? Lines.When.STAYS : Lines.When.NOT_HERE, "");
+				voice(player, c, stays ? SoundEvents.VILLAGER_YES : SoundEvents.VILLAGER_NO, 1);
+			}
+			case BACK -> { if (can(player, c, p, Guest.Step.BACK) == Guest.Can.YES) { Crew.back(server, p); say(c, Lines.When.GOES_BACK, ""); voice(player, c, SoundEvents.VILLAGER_YES, 0.9f); } }
 		}
 		show(player, c, false);
+	}
+
+	private static Guest.Can can(ServerPlayer player, Chat c, Person p, Guest.Step step) { return Guest.can(step, p, player.getUUID(), Crew.guests(player.level().getServer(), player.getUUID(), p.id()), !c.afar && Crew.body(p.id()) != null, now(player)); }
+
+	/** Who they are with, or why they do not come along. */
+	private static String tie(ServerPlayer player, Person p, Guest.Can come) {
+		Guest g = p.guest().orElse(null);
+		if (g == null) return come == Guest.Can.FULL ? "You have " + Guest.MOST + " helpers already, and that is plenty for one home. Send one back first." : "";
+		if (!g.host().equals(player.getUUID())) return "Lives with " + Players.name(player.level().getServer(), g.host()) + ", and works for everybody.";
+		return g.lives() ? "Lives with you." : "On the way with you. Where you say \"Stay here\", " + p.name() + " will live.";
 	}
 
 	// ---- what they answer ----
@@ -336,8 +372,10 @@ public final class Talk {
 	static Status status(Person p, ServerPlayer player) {
 		if (p.job().isPresent()) {
 			Job j = p.job().get();
-			return !j.customer().equals(player.getUUID()) ? Status.OTHER : j.dig().isPresent() ? Status.DIGGING : j.errand().filter(Job.Errand::back).isPresent() ? Status.HAS : Status.FETCHING;
+			return !j.customer().equals(player.getUUID()) ? Status.OTHER : j.dig().isPresent() ? Status.DIGGING : Status.FETCHING;
 		}
+		// On the way with somebody else.
+		if (p.onTheWay() && !p.guest().orElseThrow().host().equals(player.getUUID())) return Status.OTHER;
 		return p.refuses(player.getUUID(), now(player)) ? Status.REFUSES : Status.FREE;
 	}
 
@@ -379,7 +417,7 @@ public final class Talk {
 		Person p = person(player, c);
 		if (p == null) return;
 		long now = now(player);
-		Status s = status(p, player);
+		Status s = c.shown = status(p, player);
 		Offer o = s == Status.FREE ? offer(player, p, c.wish, false) : new Offer(null, 0, "", null);
 		Haggle h = p.haggle(player.getUUID(), now);
 		Plan plan = plan(player, p).orElse(null);
@@ -387,12 +425,9 @@ public final class Talk {
 		String about = "", chest = "";
 		float progress = 0;
 		if (s == Status.DIGGING) { Job j = p.job().get(); about = Digging.words(j); progress = (float) j.dig().get().share(); }
-		else if (s == Status.HAS || s == Status.FETCHING) {
-			Job j = p.job().get();
-			Job.Errand e = j.errand().get();
-			about = (s == Status.HAS ? Errands.count(j.pack()) : e.count()) + " " + Errands.title(e) + (s == Status.HAS ? "" : ", back in " + Clock.text(e.ready() - now));
-			progress = (float) Errands.share(e, now);
-		} else if (s == Status.OTHER) about = "Works for " + Players.name(server, p.job().get().customer());
+		else if (s == Status.FETCHING) { Job.Errand e = p.job().flatMap(Job::errand).orElseThrow(); about = Errands.words(e, now); progress = (float) e.share(now); }
+		else if (s == Status.OTHER && p.job().isEmpty()) about = "On the way with " + Players.name(server, p.guest().orElseThrow().host()) + ".";
+		else if (s == Status.OTHER) { Job j = p.job().get(); about = "Works for " + Players.name(server, j.customer()) + ": " + j.errand().map(e -> Errands.words(e, now)).orElseGet(() -> Digging.words(j)); }
 		else if (s == Status.REFUSES) about = "Talks to you again in " + Clock.text(p.customer(player.getUUID()).doneUntil() - now);
 		if (plan != null && plan.chest().isPresent()) {
 			BlockPos at = plan.chest().get();
@@ -400,8 +435,10 @@ public final class Talk {
 		}
 		List<Long> perStack = c.wish.kind != Kind.GOODS || s != Status.FREE ? List.of() : Goods.ALL.stream().map(g -> Wages.goods(worth(server, g), new ItemStack(Rules.item(g)).getMaxStackSize(), Pace.NORMAL, g.group().lovedBy == p.trade()).ask()).toList();
 		boolean priced = o.quote != null && o.problem.isEmpty();
+		Guest.Can come = can(player, c, p, Guest.Step.COME);
 		Net.send(player, new View(p.id(), p.name(), p.trade(), c.mood, c.line, s, open, p.customer(player.getUUID()).deals(), plan != null, chest, Money.balance(server, player.getUUID()), about, progress, c.wish, hole,
-			priced ? o.quote.at(h.share()) : 0, priced ? o.quote.ask() : 0, o.ticks, o.problem, h.over(), perStack));
+			priced ? o.quote.at(h.share()) : 0, priced ? o.quote.ask() : 0, o.ticks, o.problem, h.over(), perStack,
+			come == Guest.Can.YES, can(player, c, p, Guest.Step.STAY) == Guest.Can.YES, can(player, c, p, Guest.Step.BACK) == Guest.Can.YES, tie(player, p, come)));
 	}
 
 	private static Hole hole(Look l) {
@@ -416,7 +453,7 @@ public final class Talk {
 		for (Map.Entry<UUID, Chat> e : CHATS.entrySet()) {
 			ServerPlayer player = Players.online(server, e.getKey());
 			Worker b = Crew.body(e.getValue().worker);
-			if (player != null && b != null && b.idle) b.listen(player);
+			if (player != null && b != null && !e.getValue().afar && (b.idle || Crew.person(server, e.getValue().worker) instanceof Person p && p.onTheWay() && p.job().filter(j -> j.dig().isPresent()).isEmpty())) b.listen(player);
 		}
 		boolean counted = false;
 		for (Map.Entry<UUID, Look> e : List.copyOf(LOOKS.entrySet())) {
@@ -435,15 +472,18 @@ public final class Talk {
 			else if (c.shake == null) say(c, Lines.When.OFFER, "");
 			Deal shake = c.shake;
 			c.shake = null;
-			if (shake != null && shake.wish.equals(c.wish) && near(player, c.worker)) deal(player, c, shake.wish, shake.seen); else show(player, c, false);
+			if (shake != null && shake.wish.equals(c.wish) && near(player, c)) deal(player, c, shake.wish, shake.seen); else show(player, c, false);
 		}
 		if (t % 20 != 0) return;
 		for (Map.Entry<UUID, Chat> e : List.copyOf(CHATS.entrySet())) {
 			ServerPlayer player = Players.online(server, e.getKey());
 			Person p = Crew.person(server, e.getValue().worker);
 			if (player == null || p == null) { CHATS.remove(e.getKey()); continue; }
-			if (!near(player, p.id())) { close(player, p.id()); continue; }
-			if (p.job().isPresent()) show(player, e.getValue(), false);
+			Chat c = e.getValue();
+			if (!near(player, c)) { close(player, p.id()); continue; }
+			Status s = status(p, player);
+			if (c.shown == Status.FETCHING && s == Status.FREE) { say(c, Lines.When.HERE, ""); c.mood = Mood.HAPPY; }
+			if (p.job().isPresent() || s != c.shown) show(player, c, false);
 		}
 	}
 }

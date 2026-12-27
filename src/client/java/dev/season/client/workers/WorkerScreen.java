@@ -9,6 +9,8 @@ import dev.season.client.ui.PanelScreen;
 import dev.season.client.ui.Rows;
 import dev.season.client.ui.Theme;
 import dev.season.workers.Box;
+import dev.season.workers.Cloth;
+import dev.season.workers.Face;
 import dev.season.workers.Goods;
 import dev.season.workers.Haggle;
 import dev.season.workers.Mood;
@@ -82,6 +84,8 @@ final class WorkerScreen extends PanelScreen {
 		if (!v.line().equals(line)) { line = v.line(); lineSince = Util.getMillis(); }
 		if (body == null) return;
 		body.trade(v.trade());
+		body.looks(Face.of(v.worker(), v.name()));
+		body.wears(Cloth.of(v.worker()));
 		body.mood(v.mood());
 		body.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(v.trade().tool))));
 	}
@@ -109,25 +113,46 @@ final class WorkerScreen extends PanelScreen {
 		switch (v.status()) {
 			case FREE -> { if (wish.kind() == Kind.DIG) dig(x, y, w); else if (wish.kind() == Kind.GOODS) goods(x, y, w); else home(x, y, w); }
 			case DIGGING -> dangerButton(x, bottom - 17, w, 17, sure ? "Really stop? The rest is paid back" : "Stop digging", () -> { if (sure) act(What.STOP); else { sure = true; refresh(); } });
-			case HAS -> mainButton(x, bottom - 20, w, 20, "Take it all", () -> act(What.TAKE));
-			case FETCHING, OTHER, REFUSES -> button(x, bottom - 17, w, 17, v.status() == Status.REFUSES ? "Walk away slowly" : "See you later", this::onClose);
+			case FETCHING, OTHER, REFUSES -> { travel(x, bottom - 35, w); button(x, bottom - 17, w, 17, v.status() == Status.REFUSES ? "Walk away slowly" : "See you later", this::onClose); }
+		}
+	}
+
+	/** Come with me, stay here, go back: what this player can tell them right now. If they cannot come along and there is a reason for it, the button is there but dark. */
+	private List<What> ways() {
+		List<What> all = new ArrayList<>();
+		if (v.come() || v.status() == Status.FREE && !v.tie().isEmpty() && !v.stay() && !v.back()) all.add(What.COME);
+		if (v.stay()) all.add(What.STAY);
+		if (v.back()) all.add(What.BACK);
+		return all;
+	}
+	/** Where these buttons begin on the first page. */
+	private int bottom() { return cy + ch - (ways().isEmpty() ? 0 : 18); }
+
+	private void travel(int x, int y, int w) {
+		List<What> all = ways();
+		// The way back has the longest name.
+		int first = all.size() == 1 ? w : w * 2 / 5;
+		for (int i = 0; i < all.size(); i++) {
+			What k = all.get(i);
+			button(i == 0 ? x : x + first + 2, y, i == 0 ? first : w - first - 2, 16, k == What.COME ? "Come with me" : k == What.STAY ? "Stay here" : "Go back to your village", () -> act(k)).active = k != What.COME || v.come();
 		}
 	}
 
 	private void home(int x, int y, int w) {
-		int row = (cy + ch - 20 - y - 2) / 2;
+		travel(x, cy + ch - 16, w);
+		int bottom = bottom() - (v.stick() || v.tie().isEmpty() ? 0 : 22), row = (bottom - 20 - y - 2) / 2;
 		Rows<Kind> cards = rows(x, y, w, row * 2 + 2, row, (g, k, rx, ry, rw, rh, hot) -> {
 			boolean dig = k == Kind.DIG;
 			g.blit(RenderPipelines.GUI_TEXTURED, dig ? DIG : FETCH, rx + 7, ry + (rh - 32) / 2, 0, 0, 32, 32, 32, 32);
 			int up = Math.max(4, (rh - 44) / 2);
-			int used = Theme.text(g, dig ? "Dig a hole" : "Fetch things", rx + 47, ry + up, rw - 52, hot ? Theme.BRASS_LIGHT : Theme.TEXT);
+			int used = Theme.text(g, dig ? "Dig a hole" : "Get things", rx + 47, ry + up, rw - 52, hot ? Theme.BRASS_LIGHT : Theme.TEXT);
 			// What they like to do costs less.
 			String loved = dig ? v.trade() == Trade.MINER ? "10% off" : "" : java.util.Arrays.stream(Goods.Group.values()).filter(q -> q.lovedBy == v.trade()).findFirst().map(q -> q.title + ": 10% off").orElse("");
 			if (!loved.isEmpty()) Theme.textRight(g, loved, rx + rw - 6, ry + up, rw - 60 - used, Theme.GREEN);
-			Theme.paragraph(g, dig ? "You mark it, I dig it. All of it goes into your chest." : "Wood, stone, food, flowers. Normal things, I don't do treasure.", rx + 47, ry + up + 12, rw - 52, Theme.DIM);
+			Theme.paragraph(g, dig ? "You mark it, I dig it. All of it goes into your chest." : "Wood, stone, food, flowers. It comes straight into your pockets.", rx + 47, ry + up + 12, rw - 52, Theme.DIM);
 		}, k -> ask(new Wish(k, 0, 1, Pace.NORMAL, -1, -1)));
 		cards.set(List.of(Kind.DIG, Kind.GOODS));
-		if (!v.stick()) button(x, cy + ch - 16, w, 16, "Take a marking stick", () -> act(What.STICK));
+		if (!v.stick()) button(x, bottom - 16, w, 16, "Take a marking stick", () -> act(What.STICK));
 	}
 
 	private void dig(int x, int y, int w) {
@@ -190,7 +215,7 @@ final class WorkerScreen extends PanelScreen {
 		bubble(g);
 		int x = rx(), y = top(), w = rw();
 		switch (v.status()) {
-			case FREE -> { if (wish.kind() == Kind.DIG) drawDig(g, x, y, w); else if (wish.kind() == Kind.GOODS) drawGoods(g, x, y, w, mx, my); else if (v.stick()) Theme.paragraph(g, "To call " + v.name() + " from anywhere, point the stick at the sky and right-click.", x, cy + ch - 20, w, Theme.FAINT); }
+			case FREE -> { if (wish.kind() == Kind.DIG) drawDig(g, x, y, w); else if (wish.kind() == Kind.GOODS) drawGoods(g, x, y, w, mx, my); else drawHome(g, x, w); }
 			case DIGGING, FETCHING -> {
 				boolean dig = v.status() == Status.DIGGING;
 				Theme.text(g, dig ? "Digging for you" : "Getting your things", x, y + 4, w - 34, Theme.BRASS_LIGHT);
@@ -198,20 +223,19 @@ final class WorkerScreen extends PanelScreen {
 				Theme.bar(g, x, y + 17, w, 8, v.progress(), Theme.BRASS);
 				Theme.outline(g, x - 1, y + 16, w + 2, 10, Theme.LINE, Theme.LINE, Theme.LINE);
 				int at = y + 31 + Theme.paragraph(g, v.about(), x, y + 31, w, Theme.TEXT) + 4;
-				Theme.paragraph(g, dig ? "You can go away. The work goes on, and you get a message at the end." : "You get a message when it is here. With a chest marked it goes straight in there.", x, at, w, Theme.DIM);
-			}
-			case HAS -> {
-				Theme.text(g, "Your order", x, y + 4, w, Theme.BRASS_LIGHT);
-				Theme.card(g, x, y + 16, w, 26, false);
-				g.blit(RenderPipelines.GUI_TEXTURED, FETCH, x + 4, y + 17, 0, 0, 24, 24, 24, 24);
-				Theme.text(g, v.about(), x + 34, y + 25, w - 40, Theme.TEXT);
-				Theme.paragraph(g, "What does not fit into your pockets comes as soon as there is room.", x, y + 48, w, Theme.DIM);
+				Theme.paragraph(g, dig ? "You can go away. The work goes on, and you get a message at the end." : "Go and do your own things. It comes straight into your pockets, wherever you are, and you get a message.", x, at, w, Theme.DIM);
 			}
 			case OTHER, REFUSES -> {
 				int at = y + 6 + Theme.paragraph(g, v.about(), x, y + 6, w, Theme.TEXT) + 4;
-				Theme.paragraph(g, v.status() == Status.OTHER ? "There are more of them. Every village has one to three people who work." : "Other villages, other people. And next time a little less pushing.", x, at, w, Theme.DIM);
+				Theme.paragraph(g, v.status() == Status.OTHER ? "There are more of them. Every village has some people who work." : "Other villages, other people. And next time a little less pushing.", x, at, w, Theme.DIM);
 			}
 		}
+	}
+
+	/** Two small lines above the buttons: who they are with, or how to use the stick. */
+	private void drawHome(GuiGraphics g, int x, int w) {
+		if (!v.tie().isEmpty()) Theme.paragraph(g, v.tie(), x, bottom() - 20, w, Theme.DIM);
+		else if (v.stick()) Theme.paragraph(g, "To talk to " + v.name() + " from anywhere, point the stick at the sky and right-click.", x, bottom() - 20, w, Theme.FAINT);
 	}
 
 	private void portrait(GuiGraphics g, int mx, int my) {
@@ -249,7 +273,7 @@ final class WorkerScreen extends PanelScreen {
 		Hole h = v.hole().orElse(null);
 		Theme.text(g, "Dig a hole", x + 21, y + 4, w - 21, Theme.BRASS_LIGHT);
 		if (!v.stick() || h == null) {
-			String[] steps = { "Take the marking stick in your hand.", "Right-click two corners of the hole. A glowing box shows it.", "Right-click a chest. No chest? Then it all lies at the edge.", "Come back, or point the stick at the sky to call " + v.name() + "." };
+			String[] steps = { "Take the marking stick in your hand.", "Right-click two corners of the hole. A glowing box shows it.", "Right-click a chest. No chest? Then it all lies at the edge.", "Come back, or point the stick at the sky to talk to " + v.name() + "." };
 			int at = y + 21;
 			for (int i = 0; i < steps.length; i++) {
 				Theme.chip(g, x, at - 1, 11, 11, i == 0 && v.stick() ? Theme.BRASS_DARK : Theme.LINE);

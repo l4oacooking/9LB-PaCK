@@ -101,7 +101,9 @@ public final class GateBlockEntity extends BlockEntity {
 
 	public void tick(Level level) {
 		if (level.isClientSide()) { turn(level); return; }
-		if (id == null || !(level instanceof ServerLevel here)) return;
+		if (!(level instanceof ServerLevel here)) return;
+		// Gates from before 0.3.0 forgot theirs at every restart.
+		if (id == null) { if (owner == null) return; id = UUID.randomUUID(); changed(); }
 		till(here.getServer());
 		if (!stood.isEmpty()) { steps.keySet().retainAll(paid); stood.keySet().retainAll(paid); }
 		for (UUID id : paid) {
@@ -157,7 +159,8 @@ public final class GateBlockEntity extends BlockEntity {
 
 	@Override protected void saveAdditional(ValueOutput out) {
 		super.saveAdditional(out);
-		out.storeNullable("id", UUIDUtil.STRING_CODEC, id);
+		// Not "id": there Minecraft writes what kind of block this is.
+		out.storeNullable("gate", UUIDUtil.STRING_CODEC, id);
 		out.storeNullable("owner", UUIDUtil.STRING_CODEC, owner);
 		out.putString("name", name);
 		out.putLong("price", price);
@@ -166,7 +169,7 @@ public final class GateBlockEntity extends BlockEntity {
 	}
 	@Override protected void loadAdditional(ValueInput in) {
 		super.loadAdditional(in);
-		id = in.read("id", UUIDUtil.STRING_CODEC).orElse(null);
+		id = in.read("gate", UUIDUtil.STRING_CODEC).orElse(null);
 		owner = in.read("owner", UUIDUtil.STRING_CODEC).orElse(null);
 		name = in.getStringOr("name", "");
 		price = Math.clamp(in.getLongOr("price", 0), 0, MOST_PRICE);

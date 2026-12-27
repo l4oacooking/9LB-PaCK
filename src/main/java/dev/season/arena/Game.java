@@ -33,6 +33,8 @@ public interface Game {
 	Field field();
 	Items items();
 	default int minPlayers() { return 2; }
+	/** What whoever starts it pays, in whole dollars. It goes to the winner. The games that cost something are the big ones, which also start by themselves now and then; then nobody pays. */
+	default long cost() { return 0; }
 	/** Longest time in minutes; then {@link Round#timeUp} decides. */
 	default int minutes() { return 10; }
 	/** Half the width of the arena in blocks, for this many players. The world border stands there. */

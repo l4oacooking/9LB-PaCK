@@ -51,9 +51,10 @@ final class GateRenderer implements BlockEntityRenderer<GateBlockEntity, GateRen
 			out.submitCustomGeometry(stack, ARM, (pose, v) -> Draw.bar(pose, v, 10.5f, .75f, s.lightCoords));
 			stack.popPose();
 		}
+		// The dark strip of the sign is only this high, and the awning hides whatever stands out above it.
 		for (int side = 0; side < 2; side++) {
-			Draw.text(stack, out, side == 0 ? s.name : "Way out", side == 0 ? -2.6f : 0, 31.5f, 2.06f, 1.9f, 7.8f, 0xfff6ead0, s.lightCoords);
-			if (side == 0) Draw.text(stack, out, s.price, 4.3f, 31.5f, 2.06f, 1.9f, 5, s.welcome ? 0xffa8e08a : 0xffffc85a, s.lightCoords);
+			Draw.text(stack, out, side == 0 ? s.name : "Way out", side == 0 ? -2.6f : 0, 31.1f, 2.06f, 1.2f, 7.8f, 0xfff6ead0, s.lightCoords);
+			if (side == 0) Draw.text(stack, out, s.price, 4.3f, 31.1f, 2.06f, 1.2f, 5, s.welcome ? 0xffa8e08a : 0xffffc85a, s.lightCoords);
 			stack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180));
 		}
 		stack.popPose();

@@ -117,7 +117,10 @@ public final class FallingFloor implements Game {
 			List<String> same = new ArrayList<>(List.of("Standing: " + last.standing().size()));
 			same.add(time < Floors.ROT ? "Tiles tire in: " + Near.clock(Floors.ROT - time) : "The tiles are tired");
 			match.board(same);
-			for (ServerPlayer p : List.copyOf(match.alive())) {
+			List<ServerPlayer> standing = List.copyOf(match.alive());
+			// Whoever fell had lines of their own, which would stay as they were.
+			for (ServerPlayer p : List.copyOf(match.everyone())) if (!standing.contains(p)) match.board(p, same);
+			for (ServerPlayer p : standing) {
 				int below = 0;
 				while (below < Floors.COUNT - 1 && p.getY() - base.getY() < Floors.height(below)) below++;
 				List<String> mine = new ArrayList<>(same);
@@ -135,14 +138,19 @@ public final class FallingFloor implements Game {
 				String left = last.standing().size() == 1 ? "" : ", " + last.standing().size() + " are left";
 				for (ServerPlayer o : List.copyOf(match.everyone())) if (o != p) { match.title(o, "", Cues.name(p) + " fell" + left + "."); Cues.sound(o, SoundEvents.BELL_BLOCK, .7f, .9f); }
 			}
-			if (!won.isEmpty()) finish(won, "");
+			if (won.isEmpty()) return;
+			// The last thing the board says, because nothing changes it any more.
+			board(match.time());
+			finish(won, "");
 		}
 
 		@Override public void died(ServerPlayer p, DamageSource by) { if (!over() && last != null && last.standing().contains(p.getUUID())) out(List.of(p)); }
 		@Override void gone(ServerPlayer p) {
 			if (last == null) return;
 			List<UUID> won = last.fell(List.of(p.getUUID()));
-			if (!won.isEmpty()) finish(won, "Nobody is left.");
+			if (won.isEmpty()) return;
+			board(match.time());
+			finish(won, "Nobody is left.");
 		}
 		@Override public void timeUp() { finish(last == null ? List.of() : last.standing(), "Nobody is left."); }
 		@Override public boolean mayBreak(ServerPlayer p, BlockPos pos, BlockState s) { return false; }

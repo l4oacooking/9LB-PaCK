@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "dev.season.client.phone.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ContainerPlace"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

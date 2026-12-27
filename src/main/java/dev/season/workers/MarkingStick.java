@@ -28,8 +28,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /**
- * Handed out by workers. Right-click marks the two corners of a hole and the chest for what comes out, sneaking clears it, and pointing into the distance calls its owner. The marks are on the stick
- * ({@link Plan}), and whoever holds it sees them glow.
+ * Handed out by workers. Right-click marks the two corners of a hole and the chest for what comes out, sneaking clears it, and pointing into the distance is a talk with its owner from afar. The marks
+ * are on the stick ({@link Plan}), and whoever holds it sees them glow.
  */
 public final class MarkingStick extends Item {
 	/** Corners can be marked from so far away. */
@@ -63,6 +63,13 @@ public final class MarkingStick extends Item {
 		return any;
 	}
 
+	/** Whether a player carries the stick of this worker, with which they hear each other from anywhere. */
+	static boolean has(Player player, UUID worker) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) if (inv.getItem(i).is(Workers.STICK) && worker.equals(plan(inv.getItem(i)).worker().orElse(null))) return true;
+		return false;
+	}
+
 	@Override public InteractionResult use(Level level, Player player, InteractionHand hand) {
 		if (!(player instanceof ServerPlayer p) || Away.is(p)) return InteractionResult.SUCCESS;
 		if (p.isSecondaryUseActive()) { clear(p, hand); return InteractionResult.SUCCESS_SERVER; }
@@ -72,8 +79,8 @@ public final class MarkingStick extends Item {
 		if (!plan.complete() && far instanceof BlockHitResult hit && far.getType() == HitResult.Type.BLOCK) { mark(p, hand, hit.getBlockPos()); return InteractionResult.SUCCESS_SERVER; }
 		p.getCooldowns().addCooldown(p.getItemInHand(hand), 20);
 		sound(p, SoundEvents.GOAT_HORN_SOUND_VARIANTS.getFirst().value(), 0.35f, 1.7f);
-		String no = plan.worker().isEmpty() ? "This stick belongs to nobody. Ask for one in a village." : Crew.call(p, plan.worker().get());
-		Talk.hint(p, no == null ? plan.name() + " is coming" : no);
+		String no = plan.worker().isEmpty() ? "This stick belongs to nobody. Ask for one in a village." : Talk.call(p, plan.worker().get());
+		if (!no.isEmpty()) Talk.hint(p, no);
 		return InteractionResult.SUCCESS_SERVER;
 	}
 
@@ -110,10 +117,8 @@ public final class MarkingStick extends Item {
 	private static boolean rechest(ServerPlayer p, UUID worker, ServerLevel level, BlockPos pos) {
 		Person w = Crew.person(level.getServer(), worker);
 		Job job = w == null ? null : w.job().filter(j -> j.customer().equals(p.getUUID())).orElse(null);
-		if (job == null || job.dig().filter(d -> !job.dim().equals(level.dimension()) || Digging.away(d.box(), net.minecraft.world.phys.Vec3.atCenterOf(pos)) > Digging.CHEST_FAR).isPresent()) return false;
-		// Whoever waits somewhere with a full sack takes it up again and brings it here.
-		if (job.errand().filter(e -> e.waiting() > 0).isPresent()) Crew.stay(worker);
-		Crew.save(level.getServer(), w.with(job.dig().isPresent() ? job.chest(pos.immutable()) : job.bringTo(level.dimension(), pos.immutable())));
+		if (job == null || job.dig().filter(d -> job.dim().equals(level.dimension()) && Digging.away(d.box(), net.minecraft.world.phys.Vec3.atCenterOf(pos)) <= Digging.CHEST_FAR).isEmpty()) return false;
+		Crew.save(level.getServer(), w.with(job.chest(pos.immutable())));
 		return true;
 	}
 
@@ -127,7 +132,7 @@ public final class MarkingStick extends Item {
 		plan.corners().ifPresent(b -> out.accept(Component.literal(b.w() + " x " + (b.h() + plan.up() + plan.down()) + " x " + b.d() + " blocks marked").withStyle(ChatFormatting.GOLD)));
 		out.accept(Component.literal("Right-click two corners of the hole").withStyle(ChatFormatting.GRAY));
 		out.accept(Component.literal("Right-click a chest: things go there").withStyle(ChatFormatting.GRAY));
-		out.accept(Component.literal("Right-click into the sky: " + (plan.name().isEmpty() ? "they come" : plan.name() + " comes")).withStyle(ChatFormatting.GRAY));
+		out.accept(Component.literal("Right-click into the sky: talk to " + (plan.name().isEmpty() ? "them" : plan.name())).withStyle(ChatFormatting.GRAY));
 		out.accept(Component.literal("Sneak and right-click: start over").withStyle(ChatFormatting.GRAY));
 	}
 }

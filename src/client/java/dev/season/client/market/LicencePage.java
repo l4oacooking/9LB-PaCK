@@ -26,7 +26,7 @@ final class LicencePage extends MarketPage {
 
 	LicencePage(Group group) { this(group, false); }
 
-	/** @param stall opened by a stall whose owner has no licence for the goods; the page says so */
+	/** @param stall opened by a shop item whose owner has no licence for the goods; the page says so */
 	LicencePage(Group group, boolean stall) {
 		super(group.title);
 		this.group = group;
@@ -97,7 +97,7 @@ final class LicencePage extends MarketPage {
 		for (int i = 0; i < n; i++) g.renderItem(examples.get(i), x0 + i * 22, cy + 1);
 		g.fill(cx + 4, cy + 18, cx + cw - 4, cy + 20, Theme.WALNUT_LIGHT);
 		g.fill(cx + 4, cy + 20, cx + cw - 4, cy + 21, Theme.WALNUT_DARK);
-		int y = cy + 26 + (stall && !l.mayUse(me, group) ? Theme.paragraph(g, "Your stall needs this licence. Until then nobody can buy there.", cx + 2, cy + 26, cw - 4, Theme.AMBER) : Theme.paragraph(g, group.about, cx + 2, cy + 26, cw - 4, Theme.DIM)) + 4;
+		int y = cy + 26 + (stall && !l.mayUse(me, group) ? Theme.paragraph(g, "You need this licence to sell that. Until then nobody can buy it.", cx + 2, cy + 26, cw - 4, Theme.AMBER) : Theme.paragraph(g, group.about, cx + 2, cy + 26, cw - 4, Theme.DIM)) + 4;
 
 		if (a != null) {
 			long left = a.ends() - MarketData.now();
@@ -128,9 +128,9 @@ final class LicencePage extends MarketPage {
 				long idle = l.idle(group);
 				Theme.bar(g, cx + 6, y + 31, 50, 4, (double) idle / Licences.IDLE, idle >= Licences.IDLE - Licences.WARNING ? Theme.RED : Theme.BRASS);
 				Theme.text(g, idle / Clock.DAY + " of 15 days unused", cx + 62, y + 29, cw - 68, Theme.DIM);
-				text(g, "Sell something or fill a stall now and then: after 15 game days without that it goes back.", y + h + 4, 3);
+				text(g, "Sell something or refill your shop now and then: after 15 game days without that it goes back.", y + h + 4, 3);
 			} else if (o != null && o.to().equals(me)) text(g, o.price() == 0 ? MarketData.state.name(own.owner()) + " wants to give it to you for nothing." : "They want " + Money.text(o.price()) + " for it. You have " + Money.text(MarketData.state.balance()) + ".", y + h + 4, 2);
-			else text(g, l.mayUse(me, group) ? "You may sell these goods until " + MarketData.state.name(own.owner()) + " takes it back." : "Ask them to sell or lend it to you. Handing things over without a stall is always allowed.", y + h + 4, 1);
+			else text(g, l.mayUse(me, group) ? "You may sell these goods until " + MarketData.state.name(own.owner()) + " takes it back." : "Ask them to sell or lend it to you. Handing things over by hand is always allowed.", y + h + 4, 1);
 		}
 	}
 

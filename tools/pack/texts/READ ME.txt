@@ -8,6 +8,9 @@ LUNAR, OR THE NORMAL MINECRAFT LAUNCHER (Windows)
    longer.
 3. Join your friend and press U: your phone opens.
 
+   It also gets yt-dlp, FFmpeg and Deno, so that vinyls and films work.
+   That is about 105 MB, please leave the window open until it says Done.
+
    You only do this once. When there is a new version, the game tells you
    and updates itself.
    Your own worlds stay as they are. In Lunar, a mod you already had in
@@ -24,10 +27,15 @@ J             dance
 R / U         on an item in your inventory: how to make it / what it is for
 
 Only without Lunar:
-F11           borderless window over the whole screen
 Right Shift   what is on your screen: FPS, clicks per second, crosshair ...
 C             zoom
 ,             map
 Y             save a place on the map
+
+FULL SCREEN WITHOUT A FRAME (BORDERLESS)
+Just use full screen (F11, or in the video settings). It is a window without
+a frame, so you can click onto your second screen. To turn that off:
+Lunar: Options > Video Settings > 9LB PaCK > Borderless.
+Normal Minecraft: Options > Video Settings > Fullscreen Mode.
 
 You can change every key under Options > Controls.

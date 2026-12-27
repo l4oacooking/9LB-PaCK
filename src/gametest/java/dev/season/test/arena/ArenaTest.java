@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -50,9 +51,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
@@ -63,11 +68,12 @@ import net.minecraft.world.phys.Vec3;
  */
 public class ArenaTest {
 	private static final Duel VOID = new Duel("test_void", Game.Field.VOID), COPY = new Duel("test_copy", Game.Field.SPAWN_COPY), PAID = new Duel("test_paid", Game.Field.VOID), QUIT = new Duel("test_quit", Game.Field.VOID), SLOW = new Duel("test_slow", Game.Field.VOID);
+	private static final Duel PRICE = new Duel("test_price", Game.Field.VOID, 3, 1000), BACK = new Duel("test_back", Game.Field.VOID, 3, 1000), SELF = new Duel("test_self", Game.Field.VOID, 3, 1000);
 
 	public ArenaTest() {
 		Worlds.init();
 		Script.init();
-		for (Duel d : List.of(VOID, COPY, PAID, QUIT, SLOW)) if (Games.get(d.id()) == null) Games.add(d);
+		for (Duel d : List.of(VOID, COPY, PAID, QUIT, SLOW, PRICE, BACK, SELF)) if (Games.get(d.id()) == null) Games.add(d);
 	}
 
 	/** A bit of everything one can have, so that something is missing if any of it is forgotten. */
@@ -397,6 +403,202 @@ public class ArenaTest {
 		}).go();
 	}
 
+	// ---- what it costs to start a big one
+
+	@GameTest(maxTicks = Script.LONG) public void whoStartsABigOnePaysAndTheWinnerGetsIt(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaPays", 2.5, 2.5), ben = s.friend("BenWins", 5.5, 5.5), cleo = s.friend("CleoPays", 2.5, 5.5);
+		long[] had = new long[3];
+		s.joins(anna, ben).gets(anna, 1000).run(() -> {
+			had[0] = anna.money(s.server);
+			String why = Arena.start(anna.p, "test_price", false, false, 0);
+			s.check(why.startsWith("This needs 3 players"), "too few are here: " + why);
+			s.equal(anna.money(s.server), had[0], "money of Anna, when too few are here");
+		}).joins(cleo).run(() -> {
+			had[1] = ben.money(s.server);
+			had[2] = cleo.money(s.server);
+			String why = Arena.start(ben.p, "test_price", false, false, 0);
+			s.check(why.startsWith("It costs $1,000"), "Ben cannot pay it: " + why);
+			s.check(!Arena.start(anna.p, "test_price", false, false, had[0] - 999).isEmpty(), "Anna cannot pay the cost and that fee");
+			s.check(!Arena.deciding(), "nothing has begun");
+			s.equal(anna.money(s.server) + "/" + ben.money(s.server), had[0] + "/" + had[1], "money before it begins");
+		}).play("test_price", false, 20, anna, ben, cleo).run(() -> {
+			s.equal(anna.money(s.server), had[0] - 1020, "money of Anna inside");
+			// The cost, three fees, and $100 for each player from the bank: not more because of the cost.
+			s.equal(Arena.running().prize(), 1000L + 60 + 300, "the prize");
+		}).starts().until("played long enough for all of the bank's money", 4000, () -> Arena.running().time() >= 3 * 60 * 20).run(() -> { kills(ben.p, anna.p); kills(ben.p, cleo.p); }).ends().run(() -> {
+			// If anything of it was still in the pot, it would be paid out now.
+			Arena.open(s.server);
+			s.equal(anna.money(s.server), had[0] - 1020, "money of Anna");
+			s.equal(ben.money(s.server), had[1] - 20 + 1360, "money of Ben");
+			s.equal(cleo.money(s.server), had[2] - 20, "money of Cleo");
+		}).go();
+	}
+
+	/** Every way in which it does not take place. Each time Anna must have exactly what she had. */
+	@GameTest(maxTicks = Script.LONG) public void theCostComesBackOnce(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaTries", 2.5, 2.5), ben = s.friend("BenTries", 5.5, 5.5), cleo = s.friend("CleoTries", 2.5, 5.5);
+		long[] had = new long[1];
+		boolean[] built = { true };
+		Runnable start = () -> {
+			s.equal(Arena.start(anna.p, "test_back", false, false, 0), "", "the answer to the start");
+			s.equal(anna.money(s.server), had[0] - 1000, "money of Anna while people decide");
+		}, yes = () -> { for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.JOIN, f.id()); }, no = () -> { for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id()); }, back = () -> {
+			s.check(!Arena.deciding() && Arena.running() == null, "it does not take place");
+			s.equal(anna.money(s.server), had[0], "money of Anna");
+		};
+		s.joins(anna, ben, cleo).gets(anna, 1000).run(() -> { BACK.ready = () -> built[0]; had[0] = anna.money(s.server); })
+			// Nobody else wants to.
+			.run(start).run(no).idle(2).run(back)
+			// The others want to, but she has changed her mind.
+			.run(start).run(yes).run(() -> Arena.press(anna.p, Talk.Click.LEAVE, anna.id())).idle(2).run(back)
+			// The server closes.
+			.run(start).run(yes).run(() -> Arena.stop(s.server)).run(back).idle(2).run(back)
+			// The server dies and starts again.
+			.run(start).run(() -> { Arena.open(s.server); s.equal(anna.money(s.server), had[0], "money of Anna after the crash"); }).run(no).idle(2).run(back)
+			// Her connection breaks.
+			.run(start).run(yes).run(anna::loses).idle(2).run(back).comesAgain(anna).idle(1).run(back)
+			// Somebody goes home during the countdown, so there are too few.
+			.play("test_back", false, 20, anna, ben, cleo).idle(2).run(() -> { s.equal(anna.money(s.server), had[0] - 1020, "money of Anna inside"); Arena.press(ben.p, Talk.Click.LEAVE, ben.id()); }).ends().run(back)
+			// She dies at home while the round builds.
+			.run(() -> built[0] = false).run(start).run(yes).until("the round builds", 6000, () -> phaseIs(Phase.BUILD)).run(() -> { anna.p.kill(anna.p.level()); s.check(!anna.p.isAlive(), "dead"); built[0] = true; }).ends().run(back)
+			.run(() -> { Arena.open(s.server); s.equal(anna.money(s.server), had[0], "money of Anna at the very end"); s.equal(ben.in + "/" + ben.back, "1/1", "times Ben was inside"); }).go();
+	}
+
+	// ---- big ones that start by themselves
+
+	@GameTest(maxTicks = Script.LONG) public void aBigOneStartsByItselfWithEnoughPlayers(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaSelf", 2.5, 2.5), ben = s.friend("BenSelf", 5.5, 5.5), cleo = s.friend("CleoSelf", 2.5, 5.5), dora = s.friend("DoraSelf", 5.5, 2.5);
+		Map<Friend, Long> had = new LinkedHashMap<>();
+		s.joins(anna, ben).run(() -> Arena.soon(s.server, "test_self")).idle(100).run(() -> s.check(Arena.announced() == null && Arena.bar() == null, "two are not enough"))
+			.joins(cleo).until("it is announced", 100, () -> Arena.announced() != null).run(() -> {
+				for (Friend f : List.of(anna, ben, cleo)) had.put(f, f.money(s.server));
+				s.equal(Arena.announced().id(), "test_self", "the game");
+				s.equal(s.said("Duel in 5 minutes, be ready!"), 1L, "times the chat says so");
+				s.equal(Set.copyOf(Arena.bar().getPlayers()), Set.of(anna.p, ben.p, cleo.p), "who sees the bar");
+				s.equal(Arena.bar().getName().getString(), "Duel in 5:00", "the bar");
+				String why = Arena.start(anna.p, "test_price", false, false, 0);
+				s.check(why.contains("starts by itself"), "no other big one now: " + why);
+			}).joins(dora).idle(1).run(() -> { s.check(Arena.bar().getPlayers().contains(dora.p), "who comes later sees it, too"); dora.loses(); }).idle(1).run(() -> {
+				s.equal(Arena.bar().getPlayers().size(), 3, "players with the bar");
+				for (Friend f : List.of(anna, ben)) Arena.press(f.p, Talk.Click.JOIN, f.id());
+			}).until("the last minute", 6100, () -> s.said("Duel in 1 minute! It needs 1 more player, say yes on your phone.") == 1).run(() -> {
+				s.check(Arena.bar().getProgress() > 0.19F && Arena.bar().getProgress() < 0.21F, "a fifth of the bar is left: " + Arena.bar().getProgress());
+				String why = Arena.start(ben.p, "test_void", false, false, 0);
+				s.check(why.contains("Start yours when it is over"), "too late for a small one: " + why);
+				Arena.press(cleo.p, Talk.Click.JOIN, cleo.id());
+			}).until("everybody is inside", 12_000, () -> phaseIs(Phase.COUNTDOWN)).run(() -> {
+				s.check(Arena.bar() == null && Arena.announced() == null, "the bar is gone");
+				had.forEach((f, money) -> { s.check(Arena.holds(f.p), f.profile.name() + " is inside"); s.equal(f.money(s.server), money, "money of " + f.profile.name() + " inside"); });
+				s.equal(Arena.running().prize(), 300L, "the prize, only from the bank");
+			}).starts().until("played long enough for all of the bank's money", 4000, () -> Arena.running().time() >= 3 * 60 * 20).run(() -> { kills(anna.p, ben.p); kills(anna.p, cleo.p); }).ends().run(() -> {
+				s.equal(anna.money(s.server), had.get(anna) + 300, "money of Anna");
+				for (Friend f : List.of(ben, cleo)) s.equal(f.money(s.server), had.get(f), "money of " + f.profile.name());
+			}).idle(100).run(() -> s.check(Arena.announced() == null, "the next one is not at once")).go();
+	}
+
+	@GameTest(maxTicks = Script.LONG) public void nobodyHasToPlayABigOne(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaWants", 2.5, 2.5), ben = s.friend("BenSilent", 5.5, 5.5), cleo = s.friend("CleoSilent", 2.5, 5.5);
+		String off = "Duel is off this time. Too few wanted to play. See you at the next one!";
+		s.joins(anna, ben, cleo).run(() -> Arena.soon(s.server, "test_self")).until("it is announced", 100, () -> Arena.announced() != null).run(() -> Arena.press(anna.p, Talk.Click.JOIN, anna.id()))
+			.until("called off", 6100, () -> !Arena.deciding()).run(() -> {
+				s.check(Arena.running() == null && Arena.bar() == null, "nothing starts and the bar is gone");
+				s.equal(s.said(off), 1L, "times the chat says that it is off");
+				s.equal(anna.in + ben.in + cleo.in, 0, "times somebody was inside");
+				Arena.soon(s.server, "test_self");
+			}).until("the next one is announced", 100, () -> Arena.announced() != null).run(() -> { for (Friend f : List.of(anna, ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id()); }).idle(2)
+			.run(() -> { s.check(!Arena.deciding() && Arena.bar() == null, "off at once when everybody has said no"); s.equal(s.said(off), 2L, "times the chat says that it is off"); }).go();
+	}
+
+	@GameTest(maxTicks = Script.LONG) public void aSmallOneMayComeFirst(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaFirst", 2.5, 2.5), ben = s.friend("BenFirst", 5.5, 5.5), cleo = s.friend("CleoFirst", 2.5, 5.5);
+		s.joins(anna, ben, cleo).run(() -> Arena.soon(s.server, "test_self")).until("it is announced", 100, () -> Arena.announced() != null).run(() -> {
+			for (Friend f : List.of(anna, ben, cleo)) Arena.press(f.p, Talk.Click.JOIN, f.id());
+			s.check(!Arena.start(anna.p, "test_void", false, false, 0).isEmpty(), "not when enough people wait for the big one");
+			for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id());
+			s.equal(Arena.start(anna.p, "test_void", false, false, 0), "", "the answer to the start");
+			s.check(Arena.announced() == null && Arena.deciding(), "now it is about the small one");
+			s.equal(s.said("Duel comes a little later. AnnaFirst starts Duel first."), 1L, "times the chat says so");
+		}).idle(1).run(() -> { s.check(Arena.bar() == null, "the bar is gone"); for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id()); }).idle(2)
+			.run(() -> s.check(!Arena.deciding(), "nobody wants the small one")).idle(100).run(() -> s.check(Arena.announced() == null, "the big one waits for some minutes")).go();
+	}
+
+	// ---- wherever they are
+
+	/** Ten thousand blocks away in the Nether, in a chunk that nobody keeps loaded. {@link Friend#tick} compares the place, the dimension and where they look. */
+	@GameTest(maxTicks = Script.LONG) public void fromTheNetherAndBack(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaNether", 2.5, 2.5), ben = s.friend("BenNether", 5.5, 5.5);
+		ServerLevel nether = s.server.getLevel(Level.NETHER);
+		BlockPos far = new BlockPos(10_008, 60, -10_008);
+		Vec3 at = Vec3.atBottomCenterOf(far).add(0.2, 0, -0.1);
+		s.joins(anna, ben).run(() -> {
+			for (BlockPos p : BlockPos.betweenClosed(far.offset(-2, -1, -2), far.offset(2, 3, 2))) nether.setBlock(p, (p.closerThan(far.above(), 1.8) ? Blocks.AIR : Blocks.GLASS).defaultBlockState(), 2);
+			fill(anna.p);
+			anna.p.teleport(new TeleportTransition(nether, at, Vec3.ZERO, 77, -20, TeleportTransition.DO_NOTHING));
+		}).idle(20).run(() -> s.check(anna.p.level() == nether && anna.p.position().distanceTo(at) < 0.01, "in the Nether at " + anna.p.position())).play("test_void", true, 0, anna, ben).run(() -> {
+			s.check(Arena.isInside(anna.p), "in the world for tournaments");
+			s.equal(anna.count(Items.DIAMOND_SWORD), 1, "copies of the sword");
+		// Ben, because Anna holds a totem.
+		}).starts().run(() -> kills(anna.p, ben.p)).ends().run(() -> {
+			s.equal(anna.in + "/" + anna.back, "1/1", "went in and came back");
+			s.check(anna.p.level() == nether, "back in the Nether, not in " + anna.p.level().dimension().identifier());
+			s.check(anna.p.position().distanceTo(at) < 0.01, "exactly where she was: " + anna.p.position());
+			s.equal(anna.p.getYRot() + "/" + anna.p.getXRot(), "77.0/-20.0", "where she looks");
+			s.check(ben.p.level() == t.getLevel(), "Ben is where he was");
+		}).idle(20).run(() -> s.check(anna.p.isAlive() && anna.p.level() == nether, "and stays there")).go();
+	}
+
+	/** Neither can be taken along: they come back beside the boat and the bed, and both are still there. */
+	@GameTest(maxTicks = Script.LONG) public void fromABoatAndABed(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaBoat", 2.5, 2.5), ben = s.friend("BenBed", 5.5, 5.5);
+		ServerLevel level = t.getLevel();
+		BlockPos head = new BlockPos(6, 1, 5), foot = head.south();
+		long time = level.getDayTime();
+		boolean[] built = { false };
+		var boat = EntityType.OAK_BOAT.create(level, EntitySpawnReason.TRIGGERED);
+		s.joins(anna, ben).run(() -> {
+			anna.same = ben.same = false;
+			fill(anna.p);
+			fill(ben.p);
+			level.setDayTime(18_000);
+			var bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+			level.setBlock(t.absolutePos(foot), bed.setValue(BedBlock.PART, BedPart.FOOT), 2 | 16);
+			level.setBlock(t.absolutePos(head), bed.setValue(BedBlock.PART, BedPart.HEAD), 2 | 16);
+			boat.setPos(anna.at);
+			level.addFreshEntity(boat);
+			SLOW.ready = () -> built[0];
+			s.equal(Arena.start(anna.p, "test_slow", false, false, 0), "", "the answer to the start");
+			Arena.press(ben.p, Talk.Click.JOIN, ben.id());
+		}).until("the round builds", 6000, () -> phaseIs(Phase.BUILD)).run(() -> {
+			s.check(anna.p.startRiding(boat, true, true), "sits in the boat");
+			ben.p.startSleeping(t.absolutePos(head));
+		}).idle(3).run(() -> {
+			s.check(anna.p.getVehicle() == boat, "still in the boat");
+			s.check(ben.p.isSleeping(), "still asleep");
+			built[0] = true;
+		}).until("everybody is inside", 100, () -> phaseIs(Phase.COUNTDOWN)).run(() -> {
+			s.check(Arena.isInside(anna.p) && Arena.isInside(ben.p), "both are inside");
+			s.check(anna.p.getVehicle() == null && !ben.p.isSleeping(), "neither sits nor sleeps");
+			s.check(boat.isAlive() && boat.level() == level && boat.getPassengers().isEmpty(), "the boat stays at home");
+		}).starts().run(() -> kills(anna.p, ben.p)).ends().run(() -> {
+			s.equal(anna.back + "/" + ben.back, "1/1", "came back");
+			s.check(anna.p.level() == level && anna.p.position().distanceTo(boat.position()) < 4, "Anna is beside the boat: " + anna.p.position());
+			s.check(anna.p.getVehicle() == null && boat.isAlive(), "and can get in again");
+			s.equal(level.getEntities(EntityType.OAK_BOAT, b -> b.distanceTo(boat) < 20).size(), 1, "boats");
+			s.check(ben.p.level() == level && !ben.p.isSleeping() && ben.p.position().distanceTo(Vec3.atBottomCenterOf(t.absolutePos(head))) < 4, "Ben stands beside the bed: " + ben.p.position());
+			s.check(!level.getBlockState(t.absolutePos(head)).getValue(BedBlock.OCCUPIED), "the bed is free");
+			for (Friend f : List.of(anna, ben)) s.equal(f.count(Items.DIAMOND_SWORD), 1, "swords of " + f.profile.name());
+			boat.discard();
+			level.setDayTime(time);
+		}).go();
+	}
+
 	// ---- what must not count inside
 
 	/** These need the mixins of season.arena.mixins.json. */
@@ -532,7 +734,7 @@ public class ArenaTest {
 	@GameTest(maxTicks = Script.LONG) public void lastOneAlive(GameTestHelper t) {
 		Script s = new Script(t);
 		Friend anna = s.friend("AnnaLast", 2.5, 2.5), ben = s.friend("BenLast", 5.5, 5.5), cleo = s.friend("CleoLast", 2.5, 5.5);
-		s.joins(anna, ben, cleo).run(() -> { for (Friend f : List.of(anna, ben, cleo)) fill(f.p); }).idle(5).play("last_alive", false, 0, anna, ben, cleo).starts().idle(2).run(() -> {
+		s.joins(anna, ben, cleo).gets(anna, 1000).run(() -> { for (Friend f : List.of(anna, ben, cleo)) fill(f.p); }).idle(5).play("last_alive", false, 0, anna, ben, cleo).starts().idle(2).run(() -> {
 			for (Friend f : List.of(anna, ben, cleo)) {
 				s.equal(f.count(Items.IRON_SWORD), 1, "swords of " + f.profile.name());
 				s.equal(f.count(Items.DIAMOND_SWORD), 0, "own swords of " + f.profile.name());
@@ -549,13 +751,13 @@ public class ArenaTest {
 			// A hunter cannot win, but can decide who does.
 			kills(ben.p, cleo.p);
 			s.equal(Arena.running().alive().size(), 1, "still alive");
-		}).until("celebrates", 20, () -> phaseIs(Phase.END)).ends().run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.equal(f.back, 1, "times " + f.profile.name() + " came back"); }).go();
+		}).until("celebrates", 20, () -> phaseIs(Phase.END)).run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.check(Arena.running().boardOf(f.p).contains("Alive: 1"), "the last board: " + Arena.running().boardOf(f.p)); }).ends().run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.equal(f.back, 1, "times " + f.profile.name() + " came back"); }).go();
 	}
 
 	@GameTest(maxTicks = Script.LONG) public void hungerGames(GameTestHelper t) {
 		Script s = new Script(t);
-		Friend anna = s.friend("AnnaHungry", 2.5, 2.5), ben = s.friend("BenHungry", 5.5, 5.5);
-		s.joins(anna, ben).run(() -> { fill(anna.p); fill(ben.p); }).idle(5).play("hunger_games", true, 0, anna, ben).starts().run(() -> {
+		Friend anna = s.friend("AnnaHungry", 2.5, 2.5), ben = s.friend("BenHungry", 5.5, 5.5), cleo = s.friend("CleoHungry", 2.5, 5.5);
+		s.joins(anna, ben, cleo).gets(anna, 1000).run(() -> { fill(anna.p); fill(ben.p); }).idle(5).play("hunger_games", true, 0, anna, ben, cleo).starts().run(() -> {
 			s.check(empty(anna.p) && empty(ben.p), "everybody starts with nothing, also when somebody asks for their own things");
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos at = Arena.running().center().above().relative(d, 3);
@@ -566,6 +768,7 @@ public class ArenaTest {
 		}).until("the peace is over", 700, () -> Arena.running().time() > 30 * 20).run(() -> {
 			kills(anna.p, ben.p);
 			s.check(ben.p.isSpectator(), "out and watches");
-		}).ends().run(() -> s.equal(anna.back + "/" + ben.back, "1/1", "came back")).go();
+			kills(anna.p, cleo.p);
+		}).until("celebrates", 20, () -> phaseIs(Phase.END)).run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.check(Arena.running().boardOf(f.p).contains("Alive: 1"), "the last board: " + Arena.running().boardOf(f.p)); }).ends().run(() -> s.equal(anna.back + "/" + ben.back, "1/1", "came back")).go();
 	}
 }

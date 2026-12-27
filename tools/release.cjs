@@ -1,6 +1,6 @@
 // Gives a new version to everybody: raises the version, builds and tests, makes the packs, and puts it on the release page. The games of all players find it there at their next start (client/update/UpdateClient.java).
 // usage: node tools/release.cjs "What is new" ["one more line" ...] [--patch] [--groovebox <jar>] [--dry [--url <address>]]
-//   --patch      0.2.0 becomes 0.2.1 instead of 0.3.0
+//   --patch      0.2.0 becomes 0.2.1 instead of 0.3.0. Only if no block, item or message between game and server has changed: such versions may still play together (update/SameVersion.java)
 //   --groovebox  a new Groovebox jar; otherwise the one in share/By hand, or the one of the last release
 //   --dry        makes everything in .check/release, but uploads nothing. --url: where a test serves that folder.
 // Needs: Node, a JDK (tools/dev/jdk.cjs) and gh, signed in to the account below.
