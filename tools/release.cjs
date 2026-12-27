@@ -65,8 +65,10 @@ const idOf = jar => { const dir = fs.mkdtempSync(path.join(require('os').tmpdir(
 	const notes = `${news.map(s => '- ' + s).join('\n')}\n\n**You have the pack already?** Just start the game, it updates itself.\n\n**New here?** Download \`Install-9LB-PaCK.zip\` below, open it and double-click the file inside. It works for Lunar Client and for the normal Minecraft Launcher (Windows). For other launchers import \`9LB-PaCK.mrpack\`.`;
 	console.log(run('gh', ['release', 'create', 'v' + version, '--repo', REPO, '--target', run('git', ['rev-parse', 'HEAD']), '--title', '9LB PaCK ' + version, '--notes', notes, ...['Install-9LB-PaCK.zip', '9LB-PaCK-for-Lunar.mrpack', '9LB-PaCK.mrpack', 'season.jar', 'groovebox.jar', 'pack.json'].map(f => path.join(out, f))], { env }));
 	// The same way the games go.
-	const live = JSON.parse(await get(PAGE + '/latest/download/pack.json'));
-	if (live.version !== version) throw Error('the page still shows ' + live.version);
+	let live;
+	// "latest" needs a moment.
+	for (let i = 0; i < 20 && live?.version !== version; i++) { if (i) await new Promise(r => setTimeout(r, 3000)); live = JSON.parse(await get(PAGE + '/latest/download/pack.json', true) || '{}'); }
+	if (live.version !== version) throw Error('it is online, but the page still shows ' + live.version);
 	for (const f of live.files.slice(0, 2)) if (crypto.createHash('sha512').update(await get(f.url)).digest('hex') !== f.sha512) throw Error(f.name + ' on the page is not the right one');
 	console.log(`${version} is online, and what players get was checked: ${PAGE}/latest`);
 })().catch(e => { console.error(e.message); process.exit(1); });
