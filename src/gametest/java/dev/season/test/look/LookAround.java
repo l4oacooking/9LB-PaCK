@@ -51,6 +51,8 @@ public class LookAround implements FabricClientGameTest {
 		t.runOnClient(mc -> mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0));
 		t.getInput().resizeWindow(1280, 720);
 		// With -Dseason.pack it looks at what the other mods of the pack change, in a world or on the server with this address, see tools/dev/real-server.cjs.
+		// SEASON_LOOK=update: a new version is waiting at the address in -Dseason.updates. Pressing the button ends the game, tools/dev/update-test.cjs looks at the files afterwards.
+		if ("update".equals(System.getenv("SEASON_LOOK"))) { update(t); return; }
 		String pack = System.getProperty("season.pack");
 		if (pack != null) {
 			start(t);
@@ -90,6 +92,14 @@ public class LookAround implements FabricClientGameTest {
 			close(t);
 		}
 		if (!wrong.isEmpty()) throw new AssertionError(wrong.size() + " things went wrong:\n" + String.join("\n", wrong));
+	}
+
+	private void update(ClientGameTestContext t) {
+		t.waitFor(mc -> mc.screen != null && mc.screen.getClass().getSimpleName().equals("UpdateScreen"), 20 * 60);
+		for (int[] size : new int[][] { { 1280, 720 }, { 640, 480 } }) { t.getInput().resizeWindow(size[0], size[1]); t.waitTicks(5); shot(t, "update " + size[0]); }
+		t.runOnClient(mc -> net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(mc.screen).stream().filter(x -> x.getMessage().getString().equals("Update now")).map(Btn.class::cast).findFirst().orElseThrow().onPress(null));
+		// The test has to end there.
+		t.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
 	}
 
 	private void pack(ClientGameTestContext t, net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext server) {

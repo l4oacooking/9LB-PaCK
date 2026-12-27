@@ -15,7 +15,8 @@ allprojects { afterEvaluate { p ->
 	helper.transitive = false
 	p.tasks.register('packClient', loom('net.fabricmc.loom.task.prod.ClientProductionRunTask')) {
 		runDir = p.file(p.property('packDir'))
-		mods.from(jar, helper)
+		// Not the one that was just built, but the one in the pack, or there would be two.
+		mods.setFrom(jar, helper)
 		// Without this the game waits for a server in the same program.
 		if ((p.findProperty('packOn') ?: '').contains(':')) jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
 		// Like Lunar, see like-lunar.cjs.

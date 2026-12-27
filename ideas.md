@@ -15,6 +15,14 @@ A survival server with friends for about 14 days. **4 to 8 players** (user, 2026
 
 **Rule for every idea (user): it stays vanilla Minecraft.** No superpowers, no flying, nothing like that.
 
+## To build next (user, 2026-12-27)
+- **Games that cost:** starting manhunt or last one alive costs $1,000 and needs at least 3 players. The harmless games stay free.
+- **Games that start by themselves**, now and then: "Last one alive in 5 minutes, be ready" in the chat, with a bar on top of the screen.
+- User asked: what if somebody is ten thousands of blocks away or in the Nether when it starts? Answer: everybody is carried to the arena and back to exactly where they were.
+- **Workers:** another skin. They stay where they are: no leaving and coming back after a talk, no backpack trip. You pay, go on with your day, and the goods (a stack of stone) appear in your own inventory.
+- **Phone:** a place of its own beside the hotbar or the shield, takes no slot, is never lost at death.
+- **Shop item instead of a little stall:** players build their own big shops. The item shows what is sold, standing free on the block in 3D, like an item in an invisible item frame. The owner needs the licence, puts in stock and sets the price. Right-click: details, price, how many are left, buy.
+
 ## In (the user likes it)
 
 ### Bank and money

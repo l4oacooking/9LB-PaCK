@@ -29,6 +29,17 @@ Press **U** for your phone. Everything starts there.
 
 The photos are from the real game, played by test players. The town, the stages and the museum hall were built for the photos; the mod does not put buildings into your world.
 
+## Play it
+
+1. Download [Install-9LB-PaCK.zip](https://github.com/l4oacooking/9LB-PaCK/releases/latest/download/Install-9LB-PaCK.zip), open it and double-click the file inside. If Windows warns you: "More info", then "Run anyway".
+2. It works for **Lunar Client** and for the **normal Minecraft Launcher** on Windows, and tells you at the end what to click.
+
+You only do this once. At every start the pack looks for a new version here and offers it to you. If you do not want that, put an empty file called `no-updates.txt` into the game folder.
+
+For other launchers (Prism, Modrinth App) import [9LB-PaCK.mrpack](https://github.com/l4oacooking/9LB-PaCK/releases/latest/download/9LB-PaCK.mrpack).
+
+The pack brings our two mods, 9LB PaCK and Groovebox, and fetches the others (Sodium, Iris, Simple Voice Chat, Just Enough Items and more) from Modrinth, where their authors put them.
+
 ## Building it yourself
 
 You need Java 21 to 24 (JDK) and Node.js.

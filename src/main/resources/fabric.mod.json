@@ -28,6 +28,7 @@
 		"client": [
 			"dev.season.client.SeasonClient",
 			"dev.season.client.look.StartScreen",
+			"dev.season.client.update.UpdateClient",
 			"dev.season.client.arena.ArenaClient",
 			"dev.season.client.bank.BankClient",
 			"dev.season.client.market.MarketClient",

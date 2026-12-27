@@ -2,8 +2,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $id = '%PROFILE%'
 $mc = Join-Path $env:APPDATA '.minecraft'
-$game = Join-Path $env:APPDATA '.9lbpack'
+$lunarHome = Join-Path $env:USERPROFILE '.lunarclient'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Read-Block($name) {
   $a = $all.IndexOf("`n#$name`r`n")
   $b = if ($a -ge 0) { $all.IndexOf("`r`n#END", $a) } else { -1 }
@@ -17,23 +18,22 @@ function Get-Sum($file) {
   try { [BitConverter]::ToString($sha.ComputeHash($in)).Replace('-', '').ToLower() } finally { $in.Dispose(); $sha.Dispose() }
 }
 function Get-LauncherFiles { @('launcher_profiles.json', 'launcher_profiles_microsoft_store.json' | ForEach-Object { Join-Path $mc $_ } | Where-Object { Test-Path -LiteralPath $_ }) }
-try {
-  Write-Host ''
-  Write-Host '  9LB PaCK by L4oa' -ForegroundColor Yellow
-  Write-Host '  for Minecraft Java %MINECRAFT%'
-  Write-Host ''
-  if ((Get-LauncherFiles).Count -eq 0) { throw 'Minecraft Java was not found. Open the Minecraft Launcher once, close it, then run this again.' }
-  while (Get-Process -Name 'MinecraftLauncher', 'Minecraft' -ErrorAction SilentlyContinue) {
-    Write-Host '  Please close the Minecraft Launcher, then press Enter.'
-    if ([Console]::IsInputRedirected) { throw 'The Minecraft Launcher is open.' }
-    [void](Read-Host)
-  }
+# The name a mod has inside, whatever its file is called.
+function Get-ModId($file) {
+  try {
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+      $entry = $zip.GetEntry('fabric.mod.json')
+      if (-not $entry) { return '' }
+      $reader = New-Object IO.StreamReader($entry.Open())
+      try { if ($reader.ReadToEnd() -match '"id"\s*:\s*"([^"]+)"') { $matches[1] } else { '' } } finally { $reader.Dispose() }
+    } finally { $zip.Dispose() }
+  } catch { '' }
+}
 
-  # The pack has a game folder of its own, so the player's worlds and mods stay as they are.
-  $mods = Join-Path $game 'mods'
+# Puts all mods into a folder. Another version of the same mod would clash, so it moves to a folder beside it; nothing is deleted.
+function Install-Mods($mods, $list, $aside) {
   [void][IO.Directory]::CreateDirectory($mods)
-  $list = @(Read-Json 'LIST' | ForEach-Object { $_ })
-  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $n = 0
   foreach ($mod in $list) {
     $n++
@@ -59,9 +59,53 @@ try {
   foreach ($own in 'season', 'groovebox') {
     try { [IO.File]::WriteAllBytes((Join-Path $mods "$own.jar"), (Read-Block $own.ToUpper())) } catch [IO.IOException] { throw 'Minecraft is still open. Close it and run this again.' }
   }
+  $names = @($list | ForEach-Object { $_.name }) + 'season.jar', 'groovebox.jar'
+  $ids = @($names | ForEach-Object { Get-ModId (Join-Path $mods $_) } | Where-Object { $_ })
+  foreach ($file in [IO.Directory]::GetFiles($mods, '*.jar')) {
+    $name = [IO.Path]::GetFileName($file)
+    if ($names -contains $name -or $ids -notcontains (Get-ModId $file)) { continue }
+    [void][IO.Directory]::CreateDirectory($aside)
+    $to = Join-Path $aside $name
+    try { if (Test-Path -LiteralPath $to) { [IO.File]::Delete($to) }; [IO.File]::Move($file, $to) } catch { throw 'Minecraft is still open. Close it and run this again.' }
+    Write-Host "  $name was there in another version. It is now in $aside"
+  }
+  , $names
+}
+
+function Install-Lunar {
+  Write-Host '  For Lunar Client.'
+  Write-Host ''
+  $list = @(Read-Json 'LIST' | ForEach-Object { $_ } | Where-Object { $_.lunar })
+  $profiles = Join-Path $lunarHome 'profiles'
+  # The pack was put into Lunar before, perhaps without our two mods: it is completed there. Otherwise the folder for Fabric %MINECRAFT% that every Lunar has.
+  $packs = @()
+  if (Test-Path -LiteralPath $profiles) { $packs = @([IO.Directory]::GetDirectories($profiles) | Where-Object { [IO.Path]::GetFileName($_) -like '9lb-pack*' }) }
+  $aside = Join-Path $lunarHome '9lb-pack-moved-mods'
+  if ($packs.Count) {
+    foreach ($pack in $packs) { [void](Install-Mods (Join-Path $pack 'mods') $list $aside) }
+    Write-Done 'Open Lunar and go to Versions, then Modpacks.' 'Start "9LB PaCK by L4oa".'
+  } else {
+    [void](Install-Mods (Join-Path $profiles '1.21\mods\fabric-%MINECRAFT%') $list $aside)
+    Write-Done 'Open Lunar and choose version %MINECRAFT%.' 'Set the addon to Fabric and press Launch.'
+  }
+}
+
+function Install-Normal {
+  Write-Host '  For the normal Minecraft Launcher.'
+  Write-Host ''
+  if ((Get-LauncherFiles).Count -eq 0) { throw 'Minecraft Java was not found. Open the Minecraft Launcher once, close it, then run this again.' }
+  while (Get-Process -Name 'MinecraftLauncher', 'Minecraft' -ErrorAction SilentlyContinue) {
+    Write-Host '  Please close the Minecraft Launcher, then press Enter.'
+    if ([Console]::IsInputRedirected) { throw 'The Minecraft Launcher is open.' }
+    [void](Read-Host)
+  }
+
+  # The pack has a game folder of its own, so the player's worlds and mods stay as they are.
+  $game = Join-Path $env:APPDATA '.9lbpack'
+  $mods = Join-Path $game 'mods'
+  $names = Install-Mods $mods @(Read-Json 'LIST' | ForEach-Object { $_ }) (Join-Path $game 'moved mods')
 
   # What an older version of this pack brought and the new one does not have goes away. Mods the player added stay.
-  $names = @($list | ForEach-Object { $_.name }) + 'season.jar', 'groovebox.jar'
   $note = Join-Path $game '9lb-pack-mods.txt'
   if (Test-Path -LiteralPath $note) {
     foreach ($old in [IO.File]::ReadAllLines($note)) {
@@ -70,7 +114,7 @@ try {
   }
   [IO.File]::WriteAllLines($note, [string[]]$names, $utf8)
 
-  # Settings to start with, and the world of the friend in the server list. What is there already stays.
+  # Settings to start with. What is there already stays.
   foreach ($file in (Read-Json 'SETTINGS')) {
     $to = Join-Path $game $file.path
     if (Test-Path -LiteralPath $to) { continue }
@@ -102,11 +146,39 @@ try {
     [IO.File]::Copy($file, "$file.before-9lbpack", $true)
     [IO.File]::WriteAllText($file, $text, $utf8)
   }
+  Write-Done 'Open the Minecraft Launcher.' 'Choose "9LB PaCK" next to the Play button and press Play.'
+}
+
+function Write-Done($first, $second) {
   Write-Host ''
   Write-Host '  Done!' -ForegroundColor Green
-  Write-Host '  1. Open the Minecraft Launcher.' -ForegroundColor Green
-  Write-Host '  2. Choose "9LB PaCK" next to the Play button and press Play.' -ForegroundColor Green
-  Write-Host '  3. Multiplayer, then double-click the world.' -ForegroundColor Green
+  Write-Host "  1. $first" -ForegroundColor Green
+  Write-Host "  2. $second" -ForegroundColor Green
+  Write-Host '  3. Join your friend and press U: your phone opens.' -ForegroundColor Green
+  Write-Host ''
+  Write-Host '  From now on the pack updates itself. You do not need this file again.' -ForegroundColor Green
+}
+
+try {
+  Write-Host ''
+  Write-Host '  9LB PaCK by L4oa' -ForegroundColor Yellow
+  Write-Host '  for Minecraft Java %MINECRAFT%, with Groovebox'
+  Write-Host ''
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  $hasLunar = Test-Path -LiteralPath $lunarHome
+  $hasNormal = (Get-LauncherFiles).Count -gt 0
+  $choice = $env:PACK_FOR
+  if (-not $choice -and $hasLunar -and $hasNormal) {
+    Write-Host '  What do you play with?'
+    Write-Host '  1 = Lunar Client'
+    Write-Host '  2 = the normal Minecraft Launcher'
+    do { $choice = (Read-Host '  Type 1 or 2 and press Enter').Trim() } until ($choice -in '1', '2')
+    Write-Host ''
+  } elseif (-not $choice) {
+    if (-not $hasLunar -and -not $hasNormal) { throw 'Neither Lunar nor Minecraft Java was found. Open one of them once, close it, then run this again.' }
+    $choice = if ($hasLunar) { '1' } else { '2' }
+  }
+  if ($choice -eq '1') { Install-Lunar } else { Install-Normal }
 } catch {
   Write-Host "  Not installed: $($_.Exception.Message)" -ForegroundColor Red
   $failed = $true

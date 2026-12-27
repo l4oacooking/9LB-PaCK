@@ -1,25 +1,17 @@
 9LB PaCK by L4oa - how to join
 
-YOU PLAY WITH LUNAR
-1. Open the Lunar launcher, go to Versions, then Modpacks.
-2. Drag the file "9LB PaCK for Lunar.mrpack" into it and start that pack.
-3. Join the server and press U. Your phone opens. Done.
-
-   You cannot join, or nothing happens when you press U?
-   Then Lunar left out our own two mods. Open the mods folder of the pack
-   and copy both files from the folder "By hand" into it. Start again.
-
-YOU PLAY WITH THE NORMAL MINECRAFT LAUNCHER (Windows)
-1. Close the Minecraft Launcher. Open "9LB PaCK for normal Minecraft.zip"
-   and double-click "Install 9LB PaCK". It gets everything by itself.
+LUNAR, OR THE NORMAL MINECRAFT LAUNCHER (Windows)
+1. Close Minecraft. Open "Install 9LB PaCK.zip" and double-click the file
+   inside. It gets everything by itself, Groovebox too.
    If Windows warns you: "More info", then "Run anyway".
-2. Open the Minecraft Launcher, choose "9LB PaCK" next to the Play button
-   and press Play. The first start takes a little longer.
-3. Multiplayer, then your friend's world. If it is not in the list, add the
-   address your friend gives you. Press U: your phone opens.
+2. It tells you at the end what to click. The first start takes a little
+   longer.
+3. Join your friend and press U: your phone opens.
 
-   Your own worlds and mods stay as they are. For a new version of the pack
-   just run the new file.
+   You only do this once. When there is a new version, the game tells you
+   and updates itself.
+   Your own worlds stay as they are. In Lunar, a mod you already had in
+   another version is moved to the folder .lunarclient\9lb-pack-moved-mods.
 
 ANOTHER LAUNCHER (Modrinth App, Prism ...)
 Import "9LB PaCK.mrpack".

@@ -1,8 +1,8 @@
 // Makes the pack for friends with Lunar, the one for everybody else (Modrinth App, Prism and the like), and the mods folder for the server.
-// usage: node tools/pack/make-pack.cjs <season jar> <groovebox jar> <out folder>
-// base.json is the list of mods Lunar itself wrote of the user's profile (2026-12-26), so everybody plays with the same ones. The big mods are only named in it and fetched from Modrinth; our own two are inside.
+// usage: node tools/pack/make-pack.cjs <season jar> <groovebox jar> <out folder> [--newest]
+// mods.json names the other mods in exactly the versions that were tried together. They are fetched from Modrinth, only our own two are inside. --newest looks for newer versions of those below and writes them into mods.json: try the pack before friends get it.
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process'), crypto = require('crypto');
-const [season, groovebox, out] = process.argv.slice(2);
+const [season, groovebox, out] = process.argv.slice(2), newest = process.argv.includes('--newest');
 if (!out) { console.error('usage: node tools/pack/make-pack.cjs <season jar> <groovebox jar> <out folder>'); process.exit(2); }
 const JAR = require('../dev/jdk.cjs') + '/bin/jar';
 const run = (exe, args, cwd) => { const r = cp.spawnSync(exe, args, { cwd, encoding: 'utf8' }); if (r.status) throw Error(r.stderr || r.error); };
@@ -13,8 +13,9 @@ const EXTRA = { 'simple-voice-chat': false, jei: false, mezzconfig: false, immed
 const NOT_LUNAR = { axolotlclient: true, 'axolotlclient-waypoints': true, 'sodium-extra': true, 'cubes-without-borders': true, appleskin: true };
 (async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'season-pack-'));
-	const index = JSON.parse(fs.readFileSync(path.join(__dirname, 'base.json'), 'utf8')), mc = index.dependencies.minecraft;
-	const add = async extra => { for (const [p, onlyDraws] of Object.entries(extra)) {
+	const listed = path.join(__dirname, 'mods.json'), list = JSON.parse(fs.readFileSync(listed, 'utf8')), mc = list.minecraft;
+	const index = { formatVersion: 1, game: 'minecraft', files: list.files, dependencies: { 'fabric-loader': list.loader, minecraft: mc } };
+	const add = async (extra, who) => { for (const [p, onlyDraws] of Object.entries(extra)) {
 		const r = await fetch(`https://api.modrinth.com/v2/project/${p}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${mc}%22%5D`, { headers: { 'User-Agent': 'modpack-builder' }, signal: AbortSignal.timeout(30000) });
 		if (!r.ok) throw Error(p + ': Modrinth says ' + r.status);
 		const all = await r.json(), v = all.find(v => v.version_type === 'release') || all[0];
@@ -22,26 +23,26 @@ const NOT_LUNAR = { axolotlclient: true, 'axolotlclient-waypoints': true, 'sodiu
 		const f = v.files.find(f => f.primary) || v.files[0];
 		// The address on Modrinth names the project, so a version that is already in there is replaced.
 		index.files = index.files.filter(x => !x.downloads.some(d => d.includes('/data/' + v.project_id + '/')));
-		index.files.push({ path: 'mods/' + f.filename, hashes: { sha1: f.hashes.sha1, sha512: f.hashes.sha512 }, env: { client: 'required', server: onlyDraws ? 'unsupported' : 'required' }, downloads: [f.url], fileSize: f.size });
+		index.files.push({ who, path: 'mods/' + f.filename, hashes: { sha1: f.hashes.sha1, sha512: f.hashes.sha512 }, env: { client: 'required', server: onlyDraws ? 'unsupported' : 'required' }, downloads: [f.url], fileSize: f.size });
 	} };
 	Object.assign(index, { versionId: new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '.'), summary: 'Our survival server, by L4oa' });
 	const own = path.join(tmp, 'overrides/mods');
 	fs.mkdirSync(own, { recursive: true });
 	fs.copyFileSync(season, path.join(own, 'season.jar')); fs.copyFileSync(groovebox, path.join(own, 'groovebox.jar'));
 	fs.mkdirSync(out, { recursive: true });
-	const pack = (file, name) => {
-		fs.writeFileSync(path.join(tmp, 'modrinth.index.json'), JSON.stringify({ ...index, name }, null, '\t'));
+	const pack = (file, name, which) => {
+		const files = index.files.filter(which).map(({ who, ...f }) => f);
+		fs.writeFileSync(path.join(tmp, 'modrinth.index.json'), JSON.stringify({ ...index, files, name }, null, '\t'));
 		const to = path.resolve(out, file);
 		fs.rmSync(to, { force: true });
 		run(JAR, ['cfM', to, 'modrinth.index.json', 'overrides'], tmp);
-		console.log(`${to}: ${index.files.length} mods from Modrinth + 2 of our own`);
+		console.log(`${to}: ${files.length} mods from Modrinth + 2 of our own`);
 	};
-	await add(EXTRA);
-	pack('9LB PaCK for Lunar.mrpack', '9LB PaCK by L4oa');
-	await add(NOT_LUNAR);
+	if (newest) { await add(EXTRA, 'all'); await add(NOT_LUNAR, 'others'); fs.writeFileSync(listed, JSON.stringify({ ...list, files: index.files }, null, '\t') + '\n'); }
+	pack('9LB PaCK for Lunar.mrpack', '9LB PaCK by L4oa', f => f.who === 'all');
 	// Settings everybody starts with: keys that do not clash, no fog, borderless. Changed later, they stay changed.
 	fs.cpSync(path.join(__dirname, 'defaults'), path.join(tmp, 'overrides'), { recursive: true });
-	pack('9LB PaCK.mrpack', '9LB PaCK by L4oa');
+	pack('9LB PaCK.mrpack', '9LB PaCK by L4oa', () => true);
 	// The server gets the files themselves, without those that only draw.
 	const mods = path.join(out, 'server/mods');
 	fs.mkdirSync(mods, { recursive: true });

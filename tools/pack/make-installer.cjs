@@ -1,6 +1,6 @@
-// Makes the one file for friends with the normal Minecraft Launcher: they double-click it and choose "9LB PaCK" in the launcher.
+// Makes the one file for friends, with Lunar or the normal Minecraft Launcher: they double-click it, and it finds out by itself what they have.
 // Our two mods are inside, the others are fetched from where the pack names them and checked. So nobody else's mod is passed on by us.
-// usage: node tools/pack/make-installer.cjs <pack.mrpack> <out folder>
+// usage: node tools/pack/make-installer.cjs <pack.mrpack> <out folder> [--public]
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 const [pack, out] = process.argv.slice(2);
 if (!out) { console.error('usage: node tools/pack/make-installer.cjs <pack.mrpack> <out folder>'); process.exit(2); }
@@ -12,7 +12,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), '9lb-'));
 run(['xf', path.resolve(pack)], tmp);
 const index = JSON.parse(fs.readFileSync(path.join(tmp, 'modrinth.index.json'), 'utf8')), fabric = JSON.parse(fs.readFileSync(here('fabric-profile.json'), 'utf8'));
 if (fabric.id !== `fabric-loader-${index.dependencies['fabric-loader']}-${index.dependencies.minecraft}`) throw Error('fabric-profile.json is for ' + fabric.id);
-const list = index.files.map(f => { if (!/^mods\/[^\\/]+\.jar$/.test(f.path) || !f.downloads[0].startsWith('https://')) throw Error('unexpected: ' + f.path); return { name: path.basename(f.path), url: f.downloads[0], sha512: f.hashes.sha512 }; });
+const mods = JSON.parse(fs.readFileSync(path.join(__dirname, 'mods.json'), 'utf8')).files;
+const list = index.files.map(f => { if (!/^mods\/[^\\/]+\.jar$/.test(f.path) || !f.downloads[0].startsWith('https://')) throw Error('unexpected: ' + f.path); const known = mods.find(m => m.path === f.path); return { name: path.basename(f.path), url: f.downloads[0], sha512: f.hashes.sha512, lunar: !known || known.who === 'all' }; });
 /** Minecraft's list of servers: a compound with the list "servers". */
 const servers = () => {
 	const str = s => { const b = Buffer.from(s, 'utf8'), n = Buffer.alloc(2); n.writeUInt16BE(b.length); return Buffer.concat([n, b]); }, text = (k, v) => Buffer.concat([Buffer.from([8]), str(k), str(v)]);
@@ -36,7 +37,7 @@ fs.writeFileSync(path.join(tmp, NAME), start.replace(/\n/g, '\r\n') + '#SCRIPT\r
 	+ block('SEASON', fs.readFileSync(path.join(over, 'mods/season.jar'))) + block('GROOVEBOX', fs.readFileSync(path.join(over, 'mods/groovebox.jar'))));
 fs.mkdirSync(out, { recursive: true });
 // As a zip, too, because chats and browsers do not let a .cmd through. It also runs from inside the zip, it needs no other file.
-const zip = path.resolve(out, '9LB PaCK for normal Minecraft.zip');
+const zip = path.resolve(out, 'Install 9LB PaCK.zip');
 fs.rmSync(zip, { force: true });
 run(['cfM', zip, NAME], tmp);
 fs.rmSync(tmp, { recursive: true, force: true });
