@@ -581,7 +581,7 @@ public class Speed extends Studio {
 		onFoot(home.getX() + .5, home.getZ() + .5);
 		server(s -> {
 			for (int i = 0; i < NAMES.length; i++) if (Arena.holds(who(i).p)) note(NAMES[i] + " is still away");
-			String why = Arena.start(who(0).p, game, false, false, fee);
+			String why = Arena.start(who(0).p, game, false, fee);
 			if (!why.isEmpty()) note("cannot start: " + why);
 			for (int i = 1; i < NAMES.length; i++) Arena.press(who(i).p, i < players ? Talk.Click.JOIN : Talk.Click.NOT_NOW, who(i).id());
 		});

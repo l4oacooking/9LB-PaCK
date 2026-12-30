@@ -305,6 +305,199 @@
 			],
 			"fileSize": 180107,
 			"who": "others"
+		},
+		{
+			"path": "mods/emotecraft-fabric-for-MC1.21.11-3.2.0-b.build.176.jar",
+			"hashes": {
+				"sha1": "5d82dfad79cc6e46fec4b2df40c21ff4aab96821",
+				"sha512": "102803aeca03e33403e1d4b5e4a02d9c0b8b0f164073c4050724d6d503ae44d3ddffdd066e07a5b1ca08032ea160dd6c48d3f99b5ac4fbc21bdbe8e5e1d8724a"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/pZ2wrerK/versions/MihTQKr8/emotecraft-fabric-for-MC1.21.11-3.2.0-b.build.176.jar"
+			],
+			"fileSize": 898718,
+			"who": "all"
+		},
+		{
+			"path": "mods/PlayerAnimationLibFabric-1.1.13+mc.1.21.11.jar",
+			"hashes": {
+				"sha1": "6a94e50836b6ab732ba3bdd13b5ca3474d1233e9",
+				"sha512": "cf2552d18205adf650ed6e83ba51839b639ae0698978b77bbaa60a0b2916f6be4713dbf013c242f1bdea1912964c4be4b80580146385cf66122f39624f397385"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/ha1mEyJS/versions/u2wJ7Ums/PlayerAnimationLibFabric-1.1.13%2Bmc.1.21.11.jar"
+			],
+			"fileSize": 394419,
+			"who": "all"
+		},
+		{
+			"path": "mods/notenoughanimations-fabric-1.12.8-mc1.21.11.jar",
+			"hashes": {
+				"sha1": "91aa6e874b65271357d19f3d078dfb752c336770",
+				"sha512": "1b5cb3fc754d1cff087c1afd81664ec2f7a75169c550586108e82d6228cb12d52a1d443c118de56805805386e1e4a5ad967e30e66ade41336df84e2b572d1792"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/MPCX6s5C/versions/UXdzulF8/notenoughanimations-fabric-1.12.8-mc1.21.11.jar"
+			],
+			"fileSize": 1889427,
+			"who": "all"
+		},
+		{
+			"path": "mods/entity_model_features-3.3.17-1.21.11-fabric.jar",
+			"hashes": {
+				"sha1": "8dc6e2c27a4c3266bceb4a6a778e124aa9398851",
+				"sha512": "6721bd9541589c041e5168c9ae0e495efa14424b833bfec266276f311f98d2a7cf454c533e2e371c83a6850edfd0d0ffe87ae2d6156a4b3e4006fba0b21a897d"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/4I1XuqiY/versions/jf3O5VUC/entity_model_features-3.3.17-1.21.11-fabric.jar"
+			],
+			"fileSize": 695174,
+			"who": "all"
+		},
+		{
+			"path": "mods/entity_texture_features-7.2.11-1.21.11-fabric.jar",
+			"hashes": {
+				"sha1": "ba7af2de4ad7655f599068f58b64f982c8913642",
+				"sha512": "375f3d21869bd755484168df6f6b34104289bc4cb7a445a0ec3861323ddd3cc594a282f8f1803790cc00147e0efaab040bf52a9cfd9ee57417dcd71fb6def4e9"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/BVzZfTc1/versions/DnMtulv7/entity_texture_features-7.2.11-1.21.11-fabric.jar"
+			],
+			"fileSize": 837382,
+			"who": "all"
+		},
+		{
+			"path": "resourcepacks/Fresh Animations.zip",
+			"hashes": {
+				"sha1": "93b351858ff374e187f9e87dce88fbd2ea69e865",
+				"sha512": "caf0f158dca509c5182156e2dfa8e959e302548062942982e1a4ba8b0f4813c3553c91ffcc8eda4dd2169db67ddc053a04237aeb1c4265de3fe0a3ca0d5fa23a"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/50dA9Sha/versions/Mhvuk1Hn/FreshAnimations_v1.11.3_1.20%2B.zip"
+			],
+			"fileSize": 743111,
+			"who": "all",
+			"needs": "entity_model_features"
+		},
+		{
+			"path": "mods/mcw-furniture-3.4.2-mc1.21.11fabric.jar",
+			"hashes": {
+				"sha1": "28f0929b6005bc28b1bde475579c13020420ae9f",
+				"sha512": "f984bff2ab79c62220b62268e26b2829467331ffbc2e558126068b5cacdb81925babc0dea82d0a9d6a7981d1b5255f983d3ebc6de88a233c0d4c80cb4baa82a6"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/dtWC90iB/versions/xhmciaUD/mcw-furniture-3.4.2-mc1.21.11fabric.jar"
+			],
+			"fileSize": 2184868,
+			"who": "all"
+		},
+		{
+			"path": "mods/mcw-lights-1.1.5-mc1.21.11fabric.jar",
+			"hashes": {
+				"sha1": "8fe0c30cdcfc7981247524d8363f495b5d554c98",
+				"sha512": "e4017551ce1adeb0942bc253b31a4218ce7dfb719b66aa5d7c9bc67276697b19aea7ee120b99ea2ef1e7bc77c89cb5e9642733752523c5d3d25c406a3ff0a4fd"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/w4an97C2/versions/DXV1gXS5/mcw-lights-1.1.5-mc1.21.11fabric.jar"
+			],
+			"fileSize": 503747,
+			"who": "all"
+		},
+		{
+			"path": "mods/mcw-windows-2.4.2-mc1.21.11fabric.jar",
+			"hashes": {
+				"sha1": "3e52dcbdcfcc3145bd7e285a3354c2e484d9573c",
+				"sha512": "609194c9516d8407bffc0977dba3e296a55648fd7ecf8fb0ea3c899b681a2283ddc89baf36512c1df9c4084af68aee1d752a1664a21b507b89b168d8f1896672"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/C7I0BCni/versions/uriWt4r9/mcw-windows-2.4.2-mc1.21.11fabric.jar"
+			],
+			"fileSize": 1289522,
+			"who": "all"
+		},
+		{
+			"path": "mods/beautify-3.6.6-fabric+1.21.11.jar",
+			"hashes": {
+				"sha1": "dc6698add0df9a64d2a8511e52e5729181b1ea82",
+				"sha512": "03ce11c5989ef8cfd68dc81b7aa9ac1a7b9db232d4bc2c2e170256dc770cf134ddca5eae65275aa6d44448269f9ae31125cf997c8621ab67edc987803c204dc6"
+			},
+			"env": {
+				"client": "required",
+				"server": "required"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/DhSSvaxs/versions/B9xrV2pB/beautify-3.6.6-fabric%2B1.21.11.jar"
+			],
+			"fileSize": 963198,
+			"who": "all"
+		},
+		{
+			"path": "mods/litematica-fabric-1.21.11-0.26.17.jar",
+			"hashes": {
+				"sha1": "88c4bbb0f9c3b9e421606095490fbe73c5820237",
+				"sha512": "7ff579741200727a1765bd162d4f8d4c426ce935eededdd7206b9a2b95e3b8e7bebc33087ab072fff6b44f02ac4efa8e00ba44be1dc4f77f8ef62425f28d4734"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/bEpr0Arc/versions/GonKJCVX/litematica-fabric-1.21.11-0.26.17.jar"
+			],
+			"fileSize": 2015248,
+			"who": "all"
+		},
+		{
+			"path": "mods/malilib-fabric-1.21.11-0.27.21.jar",
+			"hashes": {
+				"sha1": "a45ed6b22ba08f8fee75b946fc65e0a879b32609",
+				"sha512": "6f94a97de88b2d7836329169cd8e34960d3e9f8e739b357a6b57a7c9921adf41444590ad8f9d59fa4d5b244b40c5ffaf9728f6b27ad02f82e5cae4542b58d359"
+			},
+			"env": {
+				"client": "required",
+				"server": "unsupported"
+			},
+			"downloads": [
+				"https://cdn.modrinth.com/data/GcWjdA9I/versions/LqY0Qpks/malilib-fabric-1.21.11-0.27.21.jar"
+			],
+			"fileSize": 2205747,
+			"who": "all"
 		}
 	]
 }

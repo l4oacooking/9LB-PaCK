@@ -21,11 +21,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -54,13 +54,12 @@ public final class ItemRace implements Game {
 	private static Predicate<ItemStack> is(String id) { var item = Kits.item(id); return s -> s.is(item); }
 
 	/** What the land has. Only asks which biomes are there, so nothing has to be generated for it. */
-	static EnumSet<Need> survey(Match match) {
-		int r = match.radius(), all = 0, trees = 0, sand = 0, snow = 0, animals = 0, water = 0;
-		BlockPos c = match.center();
+	static EnumSet<Need> survey(ServerLevel level, BlockPos c, int r) {
+		int all = 0, trees = 0, sand = 0, snow = 0, animals = 0, water = 0;
 		for (int x = -r; x <= r; x += 16) for (int z = -r; z <= r; z += 16) {
 			if (x * x + z * z > r * r) continue;
 			all++;
-			Holder<Biome> b = match.level().getUncachedNoiseBiome(c.getX() + x >> 2, c.getY() >> 2, c.getZ() + z >> 2);
+			Holder<Biome> b = level.getUncachedNoiseBiome(c.getX() + x >> 2, c.getY() >> 2, c.getZ() + z >> 2);
 			boolean wood = b.is(BiomeTags.IS_FOREST) || b.is(BiomeTags.IS_TAIGA) || b.is(BiomeTags.IS_JUNGLE) || b.is(BiomeTags.IS_SAVANNA) || b.is(Biomes.SWAMP) || b.is(Biomes.WINDSWEPT_FOREST) || b.is(Biomes.CHERRY_GROVE) || b.is(Biomes.PALE_GARDEN);
 			if (wood) trees++;
 			if (b.is(Biomes.DESERT) || b.is(BiomeTags.IS_BEACH) || b.is(BiomeTags.IS_BADLANDS)) sand++;
@@ -78,10 +77,8 @@ public final class ItemRace implements Game {
 		return out;
 	}
 
-	public final class Run extends Play {
-		private final List<Predicate<ItemStack>> tests = new ArrayList<>();
+	public final class Run extends Search {
 		private List<Thing> list = List.of();
-		private EnumSet<Need> land = EnumSet.noneOf(Need.class);
 		private Finds<UUID> finds;
 
 		Run(Match match) { super(match); }
@@ -89,10 +86,10 @@ public final class ItemRace implements Game {
 		public List<Thing> list() { return list; }
 
 		@Override public boolean prepare() {
-			land = survey(match);
+			land = survey(match.level(), match.center(), match.radius());
 			list = RaceThings.pick(land, lastTime, new Random(match.random().nextLong()));
 			lastTime = list.stream().map(Thing::title).collect(Collectors.toSet());
-			for (Thing t : list) tests.add(accepts(t));
+			lookFor(list);
 			return true;
 		}
 
@@ -101,8 +98,7 @@ public final class ItemRace implements Game {
 			opened();
 			finds = new Finds<>(ids(), list.size());
 			for (ServerPlayer p : List.copyOf(match.alive())) {
-				match.clearItems(p);
-				Kits.race(match, p, land.contains(Need.TREES));
+				equip(p, Games.LIST, 24);
 				match.title(p, "Five things", "Right-click the clipboard to see how to get them.");
 			}
 			show();
@@ -112,7 +108,7 @@ public final class ItemRace implements Game {
 			if (over() || finds == null || match.time() % 5 != 0) return;
 			boolean news = false;
 			for (ServerPlayer p : List.copyOf(match.alive())) for (int i = 0; i < list.size(); i++) {
-				if (finds.has(p.getUUID(), i) || !has(p, tests.get(i)) || !finds.tick(p.getUUID(), i, match.time())) continue;
+				if (finds.has(p.getUUID(), i) || !has(p, i) || !finds.tick(p.getUUID(), i, match.time())) continue;
 				news = true;
 				int n = finds.count(p.getUUID());
 				match.title(p, "", "\u2714 " + list.get(i).title() + " \u2014 " + n + " of " + list.size());
@@ -128,9 +124,6 @@ public final class ItemRace implements Game {
 			if (!done.isEmpty()) finish(finds.best(), "");
 			else if (match.time() % 20 == 0) board();
 		}
-
-		/** Also what is held by the mouse counts: they do have it. */
-		private static boolean has(ServerPlayer p, Predicate<ItemStack> test) { return p.getInventory().contains(test) || test.test(p.containerMenu.getCarried()); }
 
 		private void board() {
 			List<UUID> order = finds.standings();
@@ -160,12 +153,6 @@ public final class ItemRace implements Game {
 			}
 		}
 
-		@Override public void died(ServerPlayer p, DamageSource by) {
-			if (over() || finds == null) return;
-			match.place(p, match.spot(0, 1, .05), p.getYRot());
-			match.title(p, "Back to the start", "You still have your things and your ticks.");
-		}
-
 		@Override void gone(ServerPlayer p) {
 			if (finds == null) return;
 			finds.left(p.getUUID());
@@ -173,7 +160,6 @@ public final class ItemRace implements Game {
 		}
 
 		@Override public void timeUp() { finish(finds == null ? List.of() : finds.best(), "Nobody found a single thing."); }
-		@Override public boolean mayHurt(ServerPlayer a, ServerPlayer b) { return false; }
 		@Override void clean(ServerPlayer p) { Net.send(p, Race.NONE); }
 	}
 }

@@ -1,0 +1,2 @@
+version:4671
+key_key.emotecraft.fastchoose:key.keyboard.x

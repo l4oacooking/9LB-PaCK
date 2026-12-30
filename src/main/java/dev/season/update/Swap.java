@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Puts a new version into the mods folder after the game has closed; Windows does not let go of the files before.
+ * Puts a new version into the mods folder, and what belongs to it into the folder for resource packs, after the game has closed; Windows does not let go of the files before.
  * Runs as a small program of its own with the game's Java, so it may use nothing but Java itself, and it has to stay one class.
  * Everything or nothing: if one file cannot be changed, all go back.
  */
@@ -25,16 +25,16 @@ public final class Swap {
 
 	private Swap() {}
 
-	/** args: number of the game's process, mods folder, the pack's own folder */
+	/** args: number of the game's process, mods folder, folder for resource packs, the pack's own folder */
 	public static void main(String[] args) throws Exception {
-		Path mods = Path.of(args[1]), work = Path.of(args[2]);
+		Path mods = Path.of(args[1]), resources = Path.of(args[2]), work = Path.of(args[3]);
 		var game = ProcessHandle.of(Long.parseLong(args[0]));
 		if (game.isPresent()) try { game.get().onExit().get(5, TimeUnit.MINUTES); } catch (java.util.concurrent.TimeoutException e) { log(work, "the game did not close"); return; }
-		run(mods, work, 30_000);
+		run(mods, resources, work, 30_000);
 	}
 
 	/** Returns whether the new version is in place. {@code patience}: how long to try while a file is still in use. */
-	static boolean run(Path mods, Path work, long patience) throws IOException {
+	static boolean run(Path mods, Path resources, Path work, long patience) throws IOException {
 		Path plan = work.resolve(PLAN), old = work.resolve(OLD);
 		if (!Files.exists(plan)) return false;
 		List<String> put = new ArrayList<>(), away = new ArrayList<>();
@@ -49,13 +49,14 @@ public final class Swap {
 		List<String> moved = new ArrayList<>(), placed = new ArrayList<>();
 		try {
 			Files.createDirectories(old);
+			Files.createDirectories(resources);
 			List<String> first = new ArrayList<>(away);
 			first.addAll(put);
-			for (String name : first) if (Files.exists(mods.resolve(name))) { move(mods.resolve(name), old.resolve(name), patience); moved.add(name); }
-			for (String name : put) { move(work.resolve(NEW).resolve(name), mods.resolve(name), patience); placed.add(name); }
+			for (String name : first) if (Files.exists(place(mods, resources, name))) { move(place(mods, resources, name), old.resolve(name), patience); moved.add(name); }
+			for (String name : put) { move(work.resolve(NEW).resolve(name), place(mods, resources, name), patience); placed.add(name); }
 		} catch (IOException e) {
-			for (String name : placed) try { move(mods.resolve(name), work.resolve(NEW).resolve(name), patience); } catch (IOException x) { log(work, "back: " + x); }
-			for (String name : moved) try { move(old.resolve(name), mods.resolve(name), patience); } catch (IOException x) { log(work, "back: " + x); }
+			for (String name : placed) try { move(place(mods, resources, name), work.resolve(NEW).resolve(name), patience); } catch (IOException x) { log(work, "back: " + x); }
+			for (String name : moved) try { move(old.resolve(name), place(mods, resources, name), patience); } catch (IOException x) { log(work, "back: " + x); }
 			Files.writeString(work.resolve(FAILED), "x", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 			log(work, "not changed: " + e);
 			return false;
@@ -65,6 +66,9 @@ public final class Swap {
 		log(work, "new: " + put + ", taken out: " + away);
 		return true;
 	}
+
+	/** Mods are always a .jar and resource packs a .zip, Pack lets nothing else through. */
+	private static Path place(Path mods, Path resources, String name) { return (name.endsWith(".zip") ? resources : mods).resolve(name); }
 
 	private static void move(Path from, Path to, long patience) throws IOException {
 		for (long until = System.currentTimeMillis() + patience; ; ) {

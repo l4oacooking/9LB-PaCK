@@ -59,7 +59,8 @@ public final class Places {
 	 * What is written on a plate may be old if its chunk was away for a while. It is looked at one tick later: a change right now, while the chunk is still being loaded,
 	 * would wait for that same chunk, and the whole server would stand still.
 	 */
-	static void loaded(PlateBlockEntity plate) { LOADED.add(plate); }
+	/** Not in a copy of the world: there a sign only shows what it showed. */
+	static void loaded(PlateBlockEntity plate) { if (plate.getLevel() == null || !plate.getLevel().dimension().identifier().getNamespace().equals(dev.season.Season.ID)) LOADED.add(plate); }
 	static void tick(MinecraftServer server) {
 		if (LOADED.isEmpty()) return;
 		List<PlateBlockEntity> all = List.copyOf(LOADED);

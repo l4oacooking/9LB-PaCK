@@ -72,6 +72,32 @@ class SumsTest {
 		assertEquals(-1, s.until(9600));
 	}
 
+	/** Last one alive starts wherever people are, so its border can be very wide, and still everybody can walk ahead of it. */
+	@Test void aWideBorderIsNeverFasterThanPeopleWalk() {
+		for (double wide : new double[] { 150, 400, 1040, 1500 }) {
+			Shrink s = Shrink.walked(1800, 12000, wide, 8, 5, 3, 900);
+			double r = wide;
+			int free = 1800;
+			for (Shrink.Step step : s.steps()) {
+				assertTrue(step.at() >= free, wide + ": steps do not overlap");
+				assertTrue((r - step.radius()) / (step.ticks() / 20.0) <= 3.001, wide + ": " + r + " to " + step.radius() + " in " + step.ticks());
+				r = step.radius();
+				free = step.end();
+			}
+			assertEquals(5, s.steps().size());
+			assertEquals(8, r, 1e-9);
+			assertEquals(free, s.end());
+			assertTrue(s.end() >= 12000 - 20 && s.end() <= 15 * 60 * 20, wide + " ends after " + s.end() / 1200.0 + " minutes");
+		}
+	}
+
+	@Test void theMiddleIsWhereMostPeopleAre() {
+		assertEquals(0, Spots.median(List.of()));
+		assertEquals(7, Spots.median(List.of(7.0)));
+		assertEquals(5, Spots.median(List.of(4.0, 6.0)));
+		assertEquals(20, Spots.median(List.of(9000.0, 10.0, 20.0)), "one who is far away does not move it");
+	}
+
 	@Test void ringLooksInwards() {
 		for (int of = 1; of < 12; of++) for (int n = 0; n < of; n++) {
 			double[] p = Spots.ring(n, of, 10);

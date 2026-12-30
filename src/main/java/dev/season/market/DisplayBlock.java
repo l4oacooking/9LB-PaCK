@@ -87,10 +87,10 @@ public final class DisplayBlock extends BaseEntityBlock implements SimpleWaterlo
 
 	@Override protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) { return Stalls.mayBreak(player, level, pos, state) ? super.getDestroyProgress(state, player, level, pos) : 0; }
 
-	/** Straight into the pockets, like the stock, see {@link StallEntity#preRemoveSideEffects}. Not called in creative. */
+	/** Straight into the pockets, like the stock, see {@link StallEntity#preRemoveSideEffects}. In a tournament that would wait for them at home, so there it falls down like any other block. Not called in creative. */
 	@Override public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state, BlockEntity be, ItemStack tool) {
 		super.playerDestroy(level, player, pos, state, be, tool);
-		if (player instanceof ServerPlayer p) Give.to(p, new ItemStack(this));
+		if (!Stalls.real(level)) popResource(level, pos, new ItemStack(this)); else if (player instanceof ServerPlayer p) Give.to(p, new ItemStack(this));
 	}
 
 	// ---- water ----

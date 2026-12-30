@@ -55,7 +55,12 @@ public final class Surprise {
 	/** How full the bar is. It moves once per second, like the clock on it. */
 	static float full(int left) { return Math.clamp((left + 19) / 20 * 20f / AHEAD, 0, 1); }
 
+	/** "in 5 minutes" */
+	static String in(int ticks) { int m = Math.max(1, Math.round(ticks / 1200f)); return "in " + m + (m == 1 ? " minute" : " minutes"); }
 	static String first(String title) { return title + " in 5 minutes, be ready!"; }
+	/** For a game right where everybody is that somebody has paid for. */
+	static String first(String title, String who) { return who + " starts " + title + ": in 5 minutes, right here. Be ready!"; }
+	static String again(String title) { return title + " starts a little later: in 5 minutes. Somebody who was needed does not play."; }
 	static String lastCall(String title, int yes, int min) {
 		int need = min - yes;
 		return title + " in 1 minute! " + (need > 0 ? "It needs " + need + (need == 1 ? " more player" : " more players") + ", say yes on your phone." : yes + " of you play.");

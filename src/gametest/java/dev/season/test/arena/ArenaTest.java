@@ -14,10 +14,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,20 +34,27 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.item.Item;
@@ -50,6 +62,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -57,23 +70,26 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Tournaments with players on a real server. The most important thing is checked in every single test by {@link Friend#tick}: in the tick in which somebody comes home, their whole player file is the same as in the tick before they went in.
  */
 public class ArenaTest {
-	private static final Duel VOID = new Duel("test_void", Game.Field.VOID), COPY = new Duel("test_copy", Game.Field.SPAWN_COPY), PAID = new Duel("test_paid", Game.Field.VOID), QUIT = new Duel("test_quit", Game.Field.VOID), SLOW = new Duel("test_slow", Game.Field.VOID);
+	private static final Duel VOID = new Duel("test_void", Game.Field.VOID), COPY = new Duel("test_copy", Game.Field.SPAWN_COPY), PAID = new Duel("test_paid", Game.Field.VOID), QUIT = new Duel("test_quit", Game.Field.VOID), SLOW = new Duel("test_slow", Game.Field.VOID), BLAST = new Duel("test_blast", Game.Field.SPAWN_COPY), WILD = new Duel("test_wild", Game.Field.WILD);
 	private static final Duel PRICE = new Duel("test_price", Game.Field.VOID, 3, 1000), BACK = new Duel("test_back", Game.Field.VOID, 3, 1000), SELF = new Duel("test_self", Game.Field.VOID, 3, 1000);
 
 	public ArenaTest() {
 		Worlds.init();
 		Script.init();
-		for (Duel d : List.of(VOID, COPY, PAID, QUIT, SLOW, PRICE, BACK, SELF)) if (Games.get(d.id()) == null) Games.add(d);
+		BLAST.radius = WILD.radius = 40;
+		for (Duel d : List.of(VOID, COPY, PAID, QUIT, SLOW, PRICE, BACK, SELF, BLAST, WILD)) if (Games.get(d.id()) == null) Games.add(d);
 	}
 
 	/** A bit of everything one can have, so that something is missing if any of it is forgotten. */
@@ -180,7 +196,7 @@ public class ArenaTest {
 		Script s = new Script(t);
 		Friend anna = s.friend("AnnaHalf", 2.5, 2.5), ben = s.friend("BenHalf", 5.5, 5.5);
 		boolean[] built = { false };
-		s.joins(anna, ben).run(() -> { anna.same = false; SLOW.ready = () -> built[0]; s.equal(Arena.start(anna.p, "test_slow", false, false, 0), "", "the answer to the start"); Arena.press(ben.p, Talk.Click.JOIN, ben.id()); })
+		s.joins(anna, ben).run(() -> { anna.same = false; SLOW.ready = () -> built[0]; s.equal(Arena.start(anna.p, "test_slow", false, 0), "", "the answer to the start"); Arena.press(ben.p, Talk.Click.JOIN, ben.id()); })
 			.until("the round builds", 6000, () -> phaseIs(Phase.BUILD)).run(() -> {
 				anna.p.inventoryMenu.setCarried(new ItemStack(Items.EMERALD, 7));
 				anna.p.inventoryMenu.getCraftSlots().setItem(0, new ItemStack(Items.GOLD_INGOT, 3));
@@ -328,8 +344,8 @@ public class ArenaTest {
 			deaths[0] = ben.p.getStats().getValue(Stats.CUSTOM.get(Stats.DEATHS));
 			a[0] = anna.money(s.server);
 			b[0] = ben.money(s.server);
-			s.check(!Arena.start(anna.p, "test_paid", false, false, a[0] + 1).isEmpty(), "a fee nobody can pay");
-			s.check(!Arena.start(anna.p, "test_paid", false, false, -5).isEmpty(), "a fee below nothing");
+			s.check(!Arena.start(anna.p, "test_paid", false, a[0] + 1).isEmpty(), "a fee nobody can pay");
+			s.check(!Arena.start(anna.p, "test_paid", false, -5).isEmpty(), "a fee below nothing");
 		}).idle(5).play("test_paid", true, 30, anna, ben).run(() -> s.equal(ben.money(s.server), b[0] - 30, "money of Ben inside")).starts().until("played long enough for all of the bank's money", 4000, () -> Arena.running().time() >= 3 * 60 * 20).run(() -> {
 			ben.p.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
 			kills(anna.p, ben.p);
@@ -366,7 +382,7 @@ public class ArenaTest {
 		s.joins(anna, ben, cleo).run(() -> {
 			had[0] = cleo.money(s.server);
 			SLOW.ready = () -> built[0];
-			s.equal(Arena.start(anna.p, "test_slow", false, false, 20), "", "the answer to the start");
+			s.equal(Arena.start(anna.p, "test_slow", false, 20), "", "the answer to the start");
 			for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.JOIN, f.id());
 		}).until("the round builds", 6000, () -> phaseIs(Phase.BUILD)).run(() -> { cleo.p.kill(cleo.p.level()); s.check(!cleo.p.isAlive(), "dead"); built[0] = true; })
 			.until("the others are inside", 100, () -> phaseIs(Phase.COUNTDOWN)).run(() -> {
@@ -393,8 +409,8 @@ public class ArenaTest {
 		long[] had = new long[1];
 		s.joins(anna, ben).run(() -> {
 			had[0] = anna.money(s.server);
-			s.equal(Arena.start(anna.p, "test_void", false, false, 25), "", "the answer to the start");
-			s.check(!Arena.start(ben.p, "test_void", false, false, 0).isEmpty(), "only one at a time");
+			s.equal(Arena.start(anna.p, "test_void", false, 25), "", "the answer to the start");
+			s.check(!Arena.start(ben.p, "test_void", false, 0).isEmpty(), "only one at a time");
 			Arena.press(ben.p, Talk.Click.NOT_NOW, ben.id());
 		}).until("called off", 100, () -> !Arena.deciding()).run(() -> {
 			s.check(Arena.running() == null, "nothing starts");
@@ -411,15 +427,15 @@ public class ArenaTest {
 		long[] had = new long[3];
 		s.joins(anna, ben).gets(anna, 1000).run(() -> {
 			had[0] = anna.money(s.server);
-			String why = Arena.start(anna.p, "test_price", false, false, 0);
+			String why = Arena.start(anna.p, "test_price", false, 0);
 			s.check(why.startsWith("This needs 3 players"), "too few are here: " + why);
 			s.equal(anna.money(s.server), had[0], "money of Anna, when too few are here");
 		}).joins(cleo).run(() -> {
 			had[1] = ben.money(s.server);
 			had[2] = cleo.money(s.server);
-			String why = Arena.start(ben.p, "test_price", false, false, 0);
+			String why = Arena.start(ben.p, "test_price", false, 0);
 			s.check(why.startsWith("It costs $1,000"), "Ben cannot pay it: " + why);
-			s.check(!Arena.start(anna.p, "test_price", false, false, had[0] - 999).isEmpty(), "Anna cannot pay the cost and that fee");
+			s.check(!Arena.start(anna.p, "test_price", false, had[0] - 999).isEmpty(), "Anna cannot pay the cost and that fee");
 			s.check(!Arena.deciding(), "nothing has begun");
 			s.equal(anna.money(s.server) + "/" + ben.money(s.server), had[0] + "/" + had[1], "money before it begins");
 		}).play("test_price", false, 20, anna, ben, cleo).run(() -> {
@@ -442,7 +458,7 @@ public class ArenaTest {
 		long[] had = new long[1];
 		boolean[] built = { true };
 		Runnable start = () -> {
-			s.equal(Arena.start(anna.p, "test_back", false, false, 0), "", "the answer to the start");
+			s.equal(Arena.start(anna.p, "test_back", false, 0), "", "the answer to the start");
 			s.equal(anna.money(s.server), had[0] - 1000, "money of Anna while people decide");
 		}, yes = () -> { for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.JOIN, f.id()); }, no = () -> { for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id()); }, back = () -> {
 			s.check(!Arena.deciding() && Arena.running() == null, "it does not take place");
@@ -479,17 +495,22 @@ public class ArenaTest {
 				s.equal(s.said("Duel in 5 minutes, be ready!"), 1L, "times the chat says so");
 				s.equal(Set.copyOf(Arena.bar().getPlayers()), Set.of(anna.p, ben.p, cleo.p), "who sees the bar");
 				s.equal(Arena.bar().getName().getString(), "Duel in 5:00", "the bar");
-				String why = Arena.start(anna.p, "test_price", false, false, 0);
+				String why = Arena.start(anna.p, "test_price", false, 0);
 				s.check(why.contains("starts by itself"), "no other big one now: " + why);
 			}).joins(dora).idle(1).run(() -> { s.check(Arena.bar().getPlayers().contains(dora.p), "who comes later sees it, too"); dora.loses(); }).idle(1).run(() -> {
 				s.equal(Arena.bar().getPlayers().size(), 3, "players with the bar");
 				for (Friend f : List.of(anna, ben)) Arena.press(f.p, Talk.Click.JOIN, f.id());
 			}).until("the last minute", 6100, () -> s.said("Duel in 1 minute! It needs 1 more player, say yes on your phone.") == 1).run(() -> {
 				s.check(Arena.bar().getProgress() > 0.19F && Arena.bar().getProgress() < 0.21F, "a fifth of the bar is left: " + Arena.bar().getProgress());
-				String why = Arena.start(ben.p, "test_void", false, false, 0);
+				String why = Arena.start(ben.p, "test_void", false, 0);
 				s.check(why.contains("Start yours when it is over"), "too late for a small one: " + why);
 				Arena.press(cleo.p, Talk.Click.JOIN, cleo.id());
-			}).until("everybody is inside", 12_000, () -> phaseIs(Phase.COUNTDOWN)).run(() -> {
+			}).until("everybody is inside", 12_000, () -> {
+				if (phaseIs(Phase.COUNTDOWN)) return true;
+				// At home they may still earn something, for example with a mission.
+				had.replaceAll((f, money) -> f.money(s.server));
+				return false;
+			}).run(() -> {
 				s.check(Arena.bar() == null && Arena.announced() == null, "the bar is gone");
 				had.forEach((f, money) -> { s.check(Arena.holds(f.p), f.profile.name() + " is inside"); s.equal(f.money(s.server), money, "money of " + f.profile.name() + " inside"); });
 				s.equal(Arena.running().prize(), 300L, "the prize, only from the bank");
@@ -497,6 +518,18 @@ public class ArenaTest {
 				s.equal(anna.money(s.server), had.get(anna) + 300, "money of Anna");
 				for (Friend f : List.of(ben, cleo)) s.equal(f.money(s.server), had.get(f), "money of " + f.profile.name());
 			}).idle(100).run(() -> s.check(Arena.announced() == null, "the next one is not at once")).go();
+	}
+
+	/** What was chosen for bingo counts at the start, and nonsense from a changed game does no harm. */
+	@GameTest(maxTicks = Script.LONG) public void aGameIsStartedTheWayItWasChosen(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaWay", 2.5, 2.5), ben = s.friend("BenWay", 5.5, 5.5);
+		s.joins(anna, ben).run(() -> {
+			s.check(!Arena.start(anna.p, "bingo", false, 2, 0).isEmpty() && !Arena.deciding(), "two teams need four players");
+			s.equal(Arena.start(anna.p, "bingo", false, 1 | 1 << 20, 0), "", "why two cannot play lockout");
+			s.check(Arena.deciding(), "everybody is asked");
+			for (Friend f : List.of(anna, ben)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id());
+		}).idle(2).run(() -> s.check(!Arena.deciding(), "off again")).go();
 	}
 
 	@GameTest(maxTicks = Script.LONG) public void nobodyHasToPlayABigOne(GameTestHelper t) {
@@ -518,9 +551,9 @@ public class ArenaTest {
 		Friend anna = s.friend("AnnaFirst", 2.5, 2.5), ben = s.friend("BenFirst", 5.5, 5.5), cleo = s.friend("CleoFirst", 2.5, 5.5);
 		s.joins(anna, ben, cleo).run(() -> Arena.soon(s.server, "test_self")).until("it is announced", 100, () -> Arena.announced() != null).run(() -> {
 			for (Friend f : List.of(anna, ben, cleo)) Arena.press(f.p, Talk.Click.JOIN, f.id());
-			s.check(!Arena.start(anna.p, "test_void", false, false, 0).isEmpty(), "not when enough people wait for the big one");
+			s.check(!Arena.start(anna.p, "test_void", false, 0).isEmpty(), "not when enough people wait for the big one");
 			for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id());
-			s.equal(Arena.start(anna.p, "test_void", false, false, 0), "", "the answer to the start");
+			s.equal(Arena.start(anna.p, "test_void", false, 0), "", "the answer to the start");
 			s.check(Arena.announced() == null && Arena.deciding(), "now it is about the small one");
 			s.equal(s.said("Duel comes a little later. AnnaFirst starts Duel first."), 1L, "times the chat says so");
 		}).idle(1).run(() -> { s.check(Arena.bar() == null, "the bar is gone"); for (Friend f : List.of(ben, cleo)) Arena.press(f.p, Talk.Click.NOT_NOW, f.id()); }).idle(2)
@@ -573,7 +606,7 @@ public class ArenaTest {
 			boat.setPos(anna.at);
 			level.addFreshEntity(boat);
 			SLOW.ready = () -> built[0];
-			s.equal(Arena.start(anna.p, "test_slow", false, false, 0), "", "the answer to the start");
+			s.equal(Arena.start(anna.p, "test_slow", false, 0), "", "the answer to the start");
 			Arena.press(ben.p, Talk.Click.JOIN, ben.id());
 		}).until("the round builds", 6000, () -> phaseIs(Phase.BUILD)).run(() -> {
 			s.check(anna.p.startRiding(boat, true, true), "sits in the boat");
@@ -651,7 +684,7 @@ public class ArenaTest {
 	@GameTest(maxTicks = Script.LONG) public void somebodyComesToWatch(GameTestHelper t) {
 		Script s = new Script(t);
 		Friend anna = s.friend("AnnaPlays", 2.5, 2.5), ben = s.friend("BenPlays", 5.5, 5.5), cleo = s.friend("CleoWatches", 2.5, 5.5);
-		s.joins(anna, ben, cleo).run(() -> { fill(cleo.p); s.equal(Arena.start(anna.p, "test_void", false, false, 0), "", "the answer to the start"); Arena.press(ben.p, Talk.Click.JOIN, ben.id()); Arena.press(cleo.p, Talk.Click.NOT_NOW, cleo.id()); })
+		s.joins(anna, ben, cleo).run(() -> { fill(cleo.p); s.equal(Arena.start(anna.p, "test_void", false, 0), "", "the answer to the start"); Arena.press(ben.p, Talk.Click.JOIN, ben.id()); Arena.press(cleo.p, Talk.Click.NOT_NOW, cleo.id()); })
 			.until("the countdown", 6000, () -> phaseIs(Phase.COUNTDOWN)).run(() -> {
 				Arena.press(cleo.p, Talk.Click.WATCH, Talk.Press.NOBODY);
 				s.check(!Arena.holds(cleo.p), "Cleo is still at home");
@@ -689,6 +722,44 @@ public class ArenaTest {
 
 	// ---- the three kinds of land
 
+	/**
+	 * Minecraft puts animals only on land inside the border. The border of the last match stayed where it was and is saved with the world, so from the second match on no land had any (found 2026-12-27).
+	 * Begins like a world in which tournaments were played before, and plays twice, the second one right after the first.
+	 */
+	@GameTest(maxTicks = Script.LONG) public void everyWildLandHasAnimals(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaFarm", 2.5, 2.5), ben = s.friend("BenFarm", 5.5, 5.5);
+		ServerLevel wild = s.server.getLevel(ResourceKey.create(Registries.DIMENSION, Season.id("arena_wild")));
+		GameRules rules = wild.getGameRules();
+		boolean animals = rules.get(GameRules.SPAWN_MOBS), monsters = rules.get(GameRules.SPAWN_MONSTERS);
+		int[] lands = { 0 };
+		s.joins(anna, ben).run(() -> {
+			// Off on this server because of the slimes at home.
+			rules.set(GameRules.SPAWN_MONSTERS, false, s.server);
+			rules.set(GameRules.SPAWN_MOBS, true, s.server);
+			wild.getWorldBorder().setCenter(990_000, 0);
+			wild.getWorldBorder().setSize(80);
+		});
+		for (int match = 1; match <= 2; match++) {
+			String which = "land " + match;
+			s.play("test_wild", false, 0, anna, ben).run(() -> {
+				BlockPos c = Arena.running().center();
+				long good = ChunkPos.rangeClosed(new ChunkPos(c), 5).filter(p -> !wild.getBiome(p.getWorldPosition().atY(wild.getMaxY())).value().getMobSettings().getMobs(MobCategory.CREATURE).isEmpty()).count();
+				int seen = wild.getEntitiesOfClass(Animal.class, new AABB(c).inflate(88, 400, 88)).size();
+				Season.LOG.info("The {} is {} at {}: {} animals, {} of 121 chunks in which some live", which, wild.getBiome(c).getRegisteredName(), c.toShortString(), seen, good);
+				if (good < 40) return;
+				lands[0]++;
+				s.check(seen > 0, "no animals on " + which + ", " + wild.getBiome(c).getRegisteredName());
+			}).starts().run(() -> kills(anna.p, ben.p)).ends();
+		}
+		s.run(() -> {
+			rules.set(GameRules.SPAWN_MOBS, animals, s.server);
+			rules.set(GameRules.SPAWN_MONSTERS, monsters, s.server);
+			s.equal(lands[0], 2, "lands on which animals live");
+			s.equal(anna.back + "/" + ben.back, "2/2", "times they came back");
+		}).go();
+	}
+
 	@GameTest(maxTicks = Script.LONG) public void theCopyOfTheTownIsOnlyACopy(GameTestHelper t) {
 		Script s = new Script(t);
 		Friend anna = s.friend("AnnaTown", 2.5, 2.5), ben = s.friend("BenTown", 5.5, 2.5);
@@ -706,9 +777,7 @@ public class ArenaTest {
 			level.setRespawnData(LevelData.RespawnData.of(level.dimension(), spawn, 0, 0));
 		}).play("test_copy", false, 0, anna, ben).starts().run(() -> {
 			ServerLevel in = Arena.running().level();
-			// Not from the center: the server for tests puts a roof over every test, so people start beside it. The copy lies at a multiple of 10,000, as far into its chunk as the real spawn.
-			BlockPos near = Arena.running().center();
-			BlockPos by = new BlockPos(Math.floorDiv(near.getX() + 5000, 10_000) * 10_000 + (spawn.getX() & 15) - spawn.getX(), 0, Math.floorDiv(near.getZ() + 5000, 10_000) * 10_000 + (spawn.getZ() & 15) - spawn.getZ());
+			BlockPos by = copied(spawn);
 			BlockPos chest2 = t.absolutePos(chest).offset(by), sign2 = t.absolutePos(sign).offset(by), gold2 = t.absolutePos(gold).offset(by);
 			s.check(in != level, "another world");
 			s.check(in.getBlockState(chest2).is(Blocks.CHEST), "a chest stands there: " + in.getBlockState(chest2));
@@ -731,27 +800,175 @@ public class ArenaTest {
 		}).go();
 	}
 
+	/** How far the copy is from the real spawn. Not from the center: the server for tests puts a roof over every test, so people start beside it. The copy lies at a multiple of 10,000, as far into its chunk as the real spawn. */
+	private static BlockPos copied(BlockPos spawn) {
+		BlockPos near = Arena.running().center();
+		return new BlockPos(Math.floorDiv(near.getX() + 5000, 10_000) * 10_000 + (spawn.getX() & 15) - spawn.getX(), 0, Math.floorDiv(near.getZ() + 5000, 10_000) * 10_000 + (spawn.getZ() & 15) - spawn.getZ());
+	}
+
+	/** Every block of the house and around it, with everything that is in it. Grass that dies under a floor does so by itself. */
+	private static Map<BlockPos, String> blocks(ServerLevel level, BlockPos corner, BlockPos by, boolean inside) {
+		Map<BlockPos, String> all = new LinkedHashMap<>();
+		for (BlockPos p : BlockPos.betweenClosed(corner.offset(-3, -3, -3), corner.offset(10, 9, 10))) {
+			BlockPos at = p.offset(by);
+			String is = level.getBlockState(at).toString().replaceFirst("Block\\{minecraft:grass_block}.*", "Block{minecraft:dirt}");
+			var more = inside ? level.getBlockEntity(at) : null;
+			all.put(p.immutable(), more == null ? is : is + more.saveWithFullMetadata(level.registryAccess()));
+		}
+		return all;
+	}
+	private static List<String> changes(Map<BlockPos, String> was, Map<BlockPos, String> is) { return was.keySet().stream().filter(p -> !was.get(p).equals(is.get(p))).map(p -> p.toShortString() + " was " + was.get(p) + " and is " + is.get(p)).toList(); }
+	private static AABB around(BlockPos corner, BlockPos by) { return new AABB(corner.offset(by)).expandTowards(7, 7, 7).inflate(24); }
+	private static long fires(ServerLevel level, AABB box) { return BlockPos.betweenClosedStream(box).filter(p -> level.getBlockState(p).is(BlockTags.FIRE)).count(); }
+	/** What an explosion leaves lying around, and what has not exploded yet. */
+	private static Set<UUID> loose(ServerLevel level, AABB box) { return level.getEntities((Entity) null, box, e -> e instanceof ItemEntity || e instanceof PrimedTnt).stream().map(Entity::getUUID).collect(Collectors.toSet()); }
+	/** Some of it is thrown so far that nothing runs there any more. That stands still for ever and is thrown away with the land. */
+	private static boolean burns(ServerLevel level) { return !level.getEntities(EntityType.TNT, e -> level.isPositionEntityTicking(e.blockPosition())).isEmpty(); }
+	private static void uses(ServerPlayer p, Item item, BlockPos on) {
+		ItemStack with = new ItemStack(item);
+		p.setItemInHand(InteractionHand.MAIN_HAND, with);
+		p.gameMode.useItemOn(p, p.level(), with, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(on).add(0, 0.5, 0), Direction.UP, on, false));
+	}
+	private static List<ItemStack> things(ServerPlayer p) { List<ItemStack> all = new ArrayList<>(); for (ItemStack i : p.getInventory()) all.add(i.copy()); return all; }
+
+	/** The user's question of 2026-12-27: they blow up their own houses to get the last player. Nothing of it may reach the real ones. */
+	@GameTest(maxTicks = Script.LONG) public void blowingUpTheTownLeavesTheRealOneAlone(GameTestHelper t) {
+		Script s = new Script(t);
+		Friend anna = s.friend("AnnaBlast", 2.5, 2.5), ben = s.friend("BenBlast", 5.5, 2.5);
+		ServerLevel level = t.getLevel();
+		BlockPos corner = t.absolutePos(BlockPos.ZERO), spawn = corner.offset(3, 1, 3), chest = corner.offset(6, 1, 6), floor = corner.offset(4, 0, 4);
+		var before = s.server.getRespawnData();
+		Map<BlockPos, String> house = new LinkedHashMap<>();
+		Map<Friend, List<ItemStack>> had = new LinkedHashMap<>();
+		Set<UUID> lay = new HashSet<>();
+		long[] burned = { 0 };
+		BlockPos[] by = { null };
+		ServerLevel[] in = { null };
+		Consumer<Boolean> running = on -> ChunkPos.rangeClosed(new ChunkPos(spawn.offset(by[0])), 2).forEach(c -> in[0].setChunkForced(c.x, c.z, on));
+		Runnable home = () -> {
+			List<String> changed = changes(house, blocks(level, corner, BlockPos.ZERO, true));
+			s.check(changed.isEmpty(), changed.size() + " blocks of the real house are not the same: " + changed.stream().limit(5).toList());
+			s.check(level.getBlockEntity(chest) instanceof Container c && c.getItem(4).is(Items.DIAMOND) && c.getItem(4).getCount() == 17 && c.getItem(9).is(Items.TNT), "the real chest is as it was");
+			s.equal(fires(level, around(corner, BlockPos.ZERO)), burned[0], "fires in the real world");
+			s.check(level.getEntities(EntityType.TNT, e -> true).isEmpty(), "no lit TNT in the real world");
+			Set<UUID> lies = loose(level, around(corner, BlockPos.ZERO));
+			lies.removeAll(lay);
+			s.check(lies.isEmpty(), lies.size() + " things lie on the ground of the real world");
+		};
+		Runnable people = () -> had.forEach((f, things) -> {
+			s.check(f.p.level() == level && f.p.position().distanceTo(f.at) < 0.01, f.profile.name() + " is where they were, not at " + f.p.position());
+			s.equal(f.p.getHealth(), 11F, "health of " + f.profile.name());
+			s.check(!f.p.isOnFire() && f.p.gameMode() == GameType.SURVIVAL, f.profile.name() + " is well");
+			s.check(ItemStack.listMatches(things(f.p), things), f.profile.name() + " has exactly their own things");
+		});
+		s.joins(anna, ben).run(() -> {
+			for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) for (int y = 0; y < 5; y++) {
+				boolean wall = x == 0 || x == 7 || z == 0 || z == 7;
+				level.setBlockAndUpdate(corner.offset(x, y, z), (y == 0 || y == 4 ? Blocks.OAK_PLANKS : !wall ? Blocks.AIR : y == 2 && (x + z) % 3 == 1 ? Blocks.GLASS : Blocks.COBBLESTONE).defaultBlockState());
+			}
+			level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+			ChestBlockEntity c = (ChestBlockEntity) level.getBlockEntity(chest);
+			c.setItem(4, new ItemStack(Items.DIAMOND, 17));
+			c.setItem(9, new ItemStack(Items.TNT, 5));
+			level.setBlockAndUpdate(corner.offset(1, 1, 6), Blocks.OAK_SIGN.defaultBlockState());
+			SignBlockEntity text = (SignBlockEntity) level.getBlockEntity(corner.offset(1, 1, 6));
+			text.setText(text.getFrontText().setMessage(0, Component.literal("Anna's house")), true);
+			level.setBlockAndUpdate(corner.offset(1, 1, 4), Blocks.BOOKSHELF.defaultBlockState());
+			level.setBlockAndUpdate(corner.offset(6, 1, 4), Blocks.RED_WOOL.defaultBlockState());
+			// Their trap is there already, also in the real house.
+			level.setBlockAndUpdate(corner.offset(1, 1, 1), Blocks.TNT.defaultBlockState());
+			level.setRespawnData(LevelData.RespawnData.of(level.dimension(), spawn, 0, 0));
+			for (Friend f : List.of(anna, ben)) fill(f.p);
+		}).idle(5).run(() -> {
+			house.putAll(blocks(level, corner, BlockPos.ZERO, true));
+			lay.addAll(loose(level, around(corner, BlockPos.ZERO)));
+			burned[0] = fires(level, around(corner, BlockPos.ZERO));
+			for (Friend f : List.of(anna, ben)) had.put(f, things(f.p));
+		}).play("test_blast", false, 0, anna, ben).starts().run(() -> {
+			in[0] = Arena.running().level();
+			by[0] = copied(spawn);
+			s.check(in[0] != level, "another world");
+			List<String> other = changes(blocks(level, corner, BlockPos.ZERO, false), blocks(in[0], corner, by[0], false));
+			s.check(other.isEmpty(), "the copy of the house looks the same: " + other.stream().limit(5).toList());
+			// Around real players everything moves. The server for tests has no such distance, so these chunks are kept going by hand, also after everybody has left.
+			running.accept(true);
+			// Out of reach, only one of them comes close to light it.
+			ben.p.connection.teleport(spawn.getX() + by[0].getX(), spawn.getY() + 30, spawn.getZ() + by[0].getZ(), 0, 0);
+			anna.p.connection.teleport(spawn.getX() + by[0].getX() + 0.5, spawn.getY(), spawn.getZ() + by[0].getZ() + 0.5, 0, 0);
+			BlockPos at = floor.offset(by[0]);
+			uses(anna.p, Items.TNT, at);
+			s.check(in[0].getBlockState(at.above()).is(Blocks.TNT), "the TNT stands in the house: " + in[0].getBlockState(at.above()));
+			uses(anna.p, Items.FLINT_AND_STEEL, at.above());
+			List<? extends PrimedTnt> lit = in[0].getEntities(EntityType.TNT, e -> true);
+			s.check(lit.size() == 1 && lit.getFirst().getOwner() == anna.p, "one lit TNT, and it is Anna's: " + lit);
+			anna.p.connection.teleport(spawn.getX() + by[0].getX() + 0.5, spawn.getY() + 30, spawn.getZ() + by[0].getZ() + 0.5, 0, 0);
+		}).idle(2).until("the TNT and the trap have gone off", 300, () -> !in[0].getBlockState(corner.offset(1, 1, 1).offset(by[0])).is(Blocks.TNT) && !burns(in[0])).run(() -> {
+			int gone = changes(blocks(level, corner, BlockPos.ZERO, false), blocks(in[0], corner, by[0], false)).size();
+			s.check(gone >= 20, "the copy of the house is really broken, " + gone + " blocks");
+			home.run();
+			// Now the big one with fire, right at the chest, and somebody stands there.
+			BlockPos at = chest.offset(by[0]);
+			ben.p.connection.teleport(at.getX() - 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
+			in[0].explode(anna.p, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 8, true, Level.ExplosionInteraction.TNT);
+			s.check(ben.p.isSpectator(), "whoever stands there dies and is out");
+			s.check(in[0].getBlockState(at).getBlock() != Blocks.CHEST, "the copied chest is gone");
+			s.check(fires(in[0], around(corner, by[0])) > 0, "it burns inside");
+			s.check(in[0].getEntitiesOfClass(ItemEntity.class, around(corner, by[0]), e -> e.getItem().is(Items.DIAMOND)).isEmpty(), "no diamonds out of the copied chest");
+			home.run();
+		}).until("celebrates", 20, () -> phaseIs(Phase.END)).until("the last second", 200, () -> Arena.running().time() >= 9 * 20 - 20).run(() -> {
+			// One goes off in nearly every tick around the one in which they go home, and some long after it.
+			for (int fuse = 2; fuse <= 100; fuse += fuse < 40 ? 2 : 10) {
+				PrimedTnt tnt = new PrimedTnt(in[0], anna.p.getX(), anna.p.getY(), anna.p.getZ(), anna.p);
+				tnt.setFuse(fuse);
+				in[0].addFreshEntity(tnt);
+			}
+		}).ends().run(() -> {
+			s.equal(anna.back + "/" + ben.back, "1/1", "came back");
+			int lit = in[0].getEntities(EntityType.TNT, e -> true).size(), gone = changes(blocks(level, corner, BlockPos.ZERO, false), blocks(in[0], corner, by[0], false)).size();
+			Season.LOG.info("Blown up inside: {} of {} blocks in and around the house, {} fires. Still lit when they went home: {} TNT", gone, house.size(), fires(in[0], around(corner, by[0])), lit);
+			s.check(lit > 0, "some TNT was still lit when they went home");
+			home.run();
+			people.run();
+		}).until("the rest has gone off without them", 400, () -> !burns(in[0])).idle(40).run(() -> {
+			running.accept(false);
+			home.run();
+			people.run();
+			Season.LOG.info("At home: all {} blocks are the same, and nobody has lost anything", house.size());
+			level.setRespawnData(before);
+			level.setBlockAndUpdate(corner.offset(1, 1, 1), Blocks.AIR.defaultBlockState());
+		}).go();
+	}
+
+	/** Right where they are and with what they have. */
 	@GameTest(maxTicks = Script.LONG) public void lastOneAlive(GameTestHelper t) {
 		Script s = new Script(t);
 		Friend anna = s.friend("AnnaLast", 2.5, 2.5), ben = s.friend("BenLast", 5.5, 5.5), cleo = s.friend("CleoLast", 2.5, 5.5);
-		s.joins(anna, ben, cleo).gets(anna, 1000).run(() -> { for (Friend f : List.of(anna, ben, cleo)) fill(f.p); }).idle(5).play("last_alive", false, 0, anna, ben, cleo).starts().idle(2).run(() -> {
-			for (Friend f : List.of(anna, ben, cleo)) {
-				s.equal(f.count(Items.IRON_SWORD), 1, "swords of " + f.profile.name());
-				s.equal(f.count(Items.DIAMOND_SWORD), 0, "own swords of " + f.profile.name());
-				s.check(!f.p.level().getBlockState(f.p.blockPosition().below()).isAir(), "stands on something");
+		List<Friend> all = List.of(anna, ben, cleo);
+		s.sees().joins(anna, ben, cleo).gets(anna, 1000).run(() -> {
+			for (Friend f : all) { fill(f.p); f.p.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY); }
+			s.check(!Arena.start(anna.p, "last_alive", true, 50).isEmpty(), "no fee for a game everybody is in");
+			s.equal(Arena.start(anna.p, "last_alive", true, 0), "", "Anna pays for it");
+			s.equal(anna.money(s.server), 100L, "money of Anna: it costs $1,000 and nothing else");
+			s.equal(s.said("AnnaLast starts Last one alive: in 5 minutes, right here. Be ready!"), 1L, "times the chat says so");
+		}).startsHere(anna, ben, cleo).run(() -> {
+			for (Friend f : all) {
+				s.equal(f.count(Items.DIAMOND_SWORD), 1, "own swords of " + f.profile.name());
+				s.equal(f.p.position(), f.at, "where " + f.profile.name() + " stands");
 			}
-			s.check(!kills(anna.p, ben.p) && ben.count(Items.IRON_SWORD) == 1, "nobody can hurt anybody in the beginning");
+			s.check(Arena.running().radius() >= 150, "the border is wide: " + Arena.running().radius());
+			s.check(!kills(anna.p, ben.p) && ben.p.isAlive(), "nobody can hurt anybody in the beginning");
 		}).until("the calm is over", 400, () -> Arena.running().time() > 15 * 20).run(() -> {
 			kills(anna.p, ben.p);
 			s.equal(Arena.running().alive().size(), 2, "still alive");
 			s.equal(ben.p.gameMode(), GameType.SURVIVAL, "game mode of a hunter");
 			s.equal(ben.count(Items.STONE_SWORD), 1, "swords of the hunter");
-			s.equal(ben.count(Items.IRON_SWORD), 0, "what the hunter had before");
+			s.equal(ben.count(Items.DIAMOND_SWORD), 0, "what the hunter had before");
+			s.check(!ben.p.level().getBlockState(ben.p.blockPosition().below()).isAir(), "stands on something");
 		}).idle(30).run(() -> {
 			// A hunter cannot win, but can decide who does.
 			kills(ben.p, cleo.p);
 			s.equal(Arena.running().alive().size(), 1, "still alive");
-		}).until("celebrates", 20, () -> phaseIs(Phase.END)).run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.check(Arena.running().boardOf(f.p).contains("Alive: 1"), "the last board: " + Arena.running().boardOf(f.p)); }).ends().run(() -> { for (Friend f : List.of(anna, ben, cleo)) s.equal(f.back, 1, "times " + f.profile.name() + " came back"); }).go();
+		}).until("celebrates", 20, () -> phaseIs(Phase.END)).run(() -> { for (Friend f : all) s.check(Arena.running().boardOf(f.p).contains("Alive: 1"), "the last board: " + Arena.running().boardOf(f.p)); }).ends().run(() -> { for (Friend f : all) s.equal(f.back, 1, "times " + f.profile.name() + " came back"); }).go();
 	}
 
 	@GameTest(maxTicks = Script.LONG) public void hungerGames(GameTestHelper t) {

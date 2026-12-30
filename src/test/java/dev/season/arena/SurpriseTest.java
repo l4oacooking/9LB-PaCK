@@ -89,5 +89,7 @@ class SurpriseTest {
 		assertEquals("Manhunt in 1 minute! It needs 2 more players, say yes on your phone.", Surprise.lastCall("Manhunt", 1, 3));
 		assertEquals("Manhunt in 1 minute! It needs 1 more player, say yes on your phone.", Surprise.lastCall("Manhunt", 2, 3));
 		assertEquals("Manhunt in 1 minute! 4 of you play.", Surprise.lastCall("Manhunt", 4, 3));
+		// Whoever joins later is told what is left.
+		assertEquals(List.of("in 5 minutes", "in 5 minutes", "in 3 minutes", "in 2 minutes", "in 1 minute", "in 1 minute"), java.util.stream.IntStream.of(6000, 5998, 3500, 1801, 1100, 5).mapToObj(Surprise::in).toList());
 	}
 }

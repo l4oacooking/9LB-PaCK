@@ -34,6 +34,13 @@ final class StandInMatch implements Match {
 	private final List<ServerPlayer> made = new ArrayList<>();
 	final Map<UUID, List<String>> boards = new HashMap<>();
 	final Map<UUID, Vec3> needles = new HashMap<>();
+	/** The words each player has seen in the middle of the screen, the newest last. */
+	final Map<UUID, List<String>> titles = new HashMap<>();
+	/** Borders that only one player sees. */
+	final Map<UUID, Integer> fences = new HashMap<>();
+	/** Whom the others are after, as the lobby draws them. */
+	private Set<UUID> drawn = Set.of();
+	private int lasts;
 	private final BlockPos center;
 	private final Game game;
 	private final boolean own;
@@ -50,6 +57,7 @@ final class StandInMatch implements Match {
 		this.own = own;
 		this.up = up;
 		radius = game.radius(players);
+		lasts = game.minutes() * 1200;
 		center = t.absolutePos(new BlockPos(4, 0, 4)).above(up);
 		chunks();
 	}
@@ -68,7 +76,9 @@ final class StandInMatch implements Match {
 		round = game.start(this);
 		int n = 0;
 		while (!round.prepare()) if (n++ > 200) throw t.assertionException("prepare never ends");
-		for (int i = 0; i < players; i++) { ServerPlayer p = guest(); alive.add(p); round.enter(p); }
+		for (int i = 0; i < players; i++) alive.add(guest());
+		drawn = Set.copyOf(game.draw(alive.stream().map(ServerPlayer::getUUID).toList(), Set.of()));
+		for (ServerPlayer p : List.copyOf(alive)) round.enter(p);
 		round.begin();
 	}
 
@@ -110,9 +120,13 @@ final class StandInMatch implements Match {
 	@Override public BlockPos center() { return center; }
 	@Override public int radius() { return radius; }
 	@Override public int time() { return time; }
-	@Override public int timeLeft() { return Math.max(0, game.minutes() * 1200 - time); }
+	@Override public int timeLeft() { return Math.max(0, lasts - time); }
 	@Override public RandomSource random() { return level().getRandom(); }
 	@Override public boolean ownItems() { return own; }
+	@Override public Set<UUID> drawn() { return drawn; }
+	@Override public void lasts(int ticks) { lasts = ticks; }
+	@Override public Vec3 near(Vec3 at, int least, int most) { return at.add(least, 0, 0); }
+	@Override public void fence(ServerPlayer p, Vec3 middle, int radius) { if (middle == null) fences.remove(p.getUUID()); else fences.put(p.getUUID(), radius); }
 	@Override public List<ServerPlayer> alive() { return List.copyOf(alive); }
 	@Override public List<ServerPlayer> everyone() { return List.copyOf(all); }
 	@Override public void out(ServerPlayer p) { alive.remove(p); }
@@ -126,7 +140,8 @@ final class StandInMatch implements Match {
 	@Override public void clearItems(ServerPlayer p) { p.getInventory().clearContent(); }
 	@Override public void dropItems(ServerPlayer p) {}
 	@Override public void border(double radius, int ticks) {}
-	@Override public void title(ServerPlayer p, String title, String below) {}
+	@Override public void title(ServerPlayer p, String title, String below) { for (ServerPlayer o : p == null ? everyone() : List.of(p)) titles.computeIfAbsent(o.getUUID(), k -> new ArrayList<>()).add((title + " " + below).strip()); }
+	String title(ServerPlayer p) { return titles.getOrDefault(p.getUUID(), List.of("")).getLast(); }
 	@Override public void board(List<String> lines) { check(lines); }
 	@Override public void board(ServerPlayer p, List<String> lines) { check(lines); boards.put(p.getUUID(), List.copyOf(lines)); }
 	@Override public void point(ServerPlayer p, Vec3 at, String label) { if (at == null) needles.remove(p.getUUID()); else needles.put(p.getUUID(), at); }

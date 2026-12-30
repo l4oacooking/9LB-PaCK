@@ -14,7 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-/** What the rounds of all five games share. */
+/** What the rounds of all games share. */
 abstract class Play implements Round {
 	/** The app of the arena, for notifications. */
 	static final String APP = "tournaments";

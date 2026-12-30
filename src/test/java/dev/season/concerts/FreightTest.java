@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
@@ -89,6 +90,9 @@ class FreightTest {
 			assertEquals(Packing.turned(s, 2), Packing.turned(Packing.turned(s, 1), 1), "two quarters are a half");
 		}
 		assertEquals(Direction.EAST, Packing.turned(Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH), 1).getValue(LadderBlock.FACING));
+		// The tables of the furniture mods do not say how they turn, just like this plant.
+		BlockState plant = Blocks.CHORUS_PLANT.defaultBlockState().setValue(PipeBlock.NORTH, true);
+		assertEquals(Blocks.CHORUS_PLANT.defaultBlockState().setValue(PipeBlock.EAST, true), Packing.turned(plant, 1));
 	}
 
 	/** Both blocks of one thing, and whether a cut between them is noticed from both sides. */

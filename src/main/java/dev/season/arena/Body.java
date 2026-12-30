@@ -59,8 +59,12 @@ final class Body implements Vault.Person<CompoundTag> {
 
 	private final ServerPlayer p;
 	private final MinecraftServer server;
+	/** Where they come back to, if that is not where they are now. */
+	private Spot home;
 
 	Body(ServerPlayer p) { this.p = p; server = p.level().getServer(); }
+	/** With all they have now, but at another place: whoever is hunted comes back to where they were when they were told. Null changes nothing. */
+	Body(ServerPlayer p, Spot home) { this(p); this.home = home; }
 	static void init() {}
 
 	@Override public UUID id() { return p.getUUID(); }
@@ -72,6 +76,11 @@ final class Body implements Vault.Person<CompoundTag> {
 		CompoundTag all = write(problems);
 		// An item that cannot be written would be missing afterwards. Better not to go in at all.
 		if (!problems.isEmpty()) throw new IllegalStateException("Something of " + p.getPlainTextName() + " cannot be saved: " + problems.getTreeReport());
+		if (home != null) {
+			all.store("Dimension", Level.RESOURCE_KEY_CODEC, home.level.dimension());
+			all.store("Pos", Vec3.CODEC, home.at);
+			all.store("Rotation", Vec2.CODEC, new Vec2(home.yaw, home.pitch));
+		}
 		return all;
 	}
 	private CompoundTag write(ProblemReporter problems) {
@@ -205,6 +214,14 @@ final class Body implements Vault.Person<CompoundTag> {
 		return in;
 	}
 
+	/** The same for a game right where they are: with their own things, looking the same way, with a copy of their ender chest and whatever they have drunk. */
+	static CompoundTag dress(CompoundTag home, Spot at) {
+		CompoundTag in = dress(home, at.level, at.at, at.yaw, true);
+		for (String key : List.of("EnderItems", "active_effects", "LastDeathLocation")) if (home.contains(key)) in.put(key, home.get(key).copy());
+		in.store("Rotation", Vec2.CODEC, new Vec2(at.yaw, at.pitch));
+		return in;
+	}
+
 	/** Right after going in. */
 	void freshen() {
 		if (p.gameMode() != GameType.SURVIVAL) p.setGameMode(GameType.SURVIVAL);
@@ -245,6 +262,12 @@ final class Body implements Vault.Person<CompoundTag> {
 
 	/** Where somebody stands. */
 	record Spot(ServerLevel level, Vec3 at, float yaw, float pitch) {
+		/** Where somebody comes back to, or null if that world is gone. */
+		static Spot of(MinecraftServer server, CompoundTag all) {
+			ServerLevel level = all == null ? null : all.read("Dimension", Level.RESOURCE_KEY_CODEC).map(server::getLevel).orElse(null);
+			Vec2 look = level == null ? Vec2.ZERO : all.read("Rotation", Vec2.CODEC).orElse(Vec2.ZERO);
+			return level == null ? null : all.read("Pos", Vec3.CODEC).map(at -> new Spot(level, at, look.x, look.y)).orElse(null);
+		}
 		static Spot of(ServerPlayer p) { return new Spot(p.level(), p.position(), p.getYRot(), p.getXRot()); }
 	}
 

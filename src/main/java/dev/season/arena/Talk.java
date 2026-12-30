@@ -20,14 +20,22 @@ public final class Talk {
 
 	/**
 	 * One kind of game for the app.
-	 * @param items ordinal of {@link Game.Items} @param field ordinal of {@link Game.Field} @param anywhere whoever starts it chooses between wild land and the copy of the town
+	 * @param items ordinal of {@link Game.Items} @param field ordinal of {@link Game.Field}
 	 * @param bankIn ticks until the bank adds money again, 0 = it does @param cost what whoever starts it pays
+	 * @param choices see {@link Game#choices} @param ways the rules for everything that can be chosen, one for each number of {@link Game#with}
 	 */
-	public record Kind(String id, String title, String rules, ItemStack icon, int min, int minutes, int items, int field, boolean anywhere, long bankIn, long cost) {
+	public record Kind(String id, String title, String rules, ItemStack icon, int min, int minutes, int items, int field, long bankIn, long cost, List<Game.Choice> choices, List<String> ways) {
+		private static final StreamCodec<RegistryFriendlyByteBuf, Game.Choice> CHOICE = StreamCodec.of((b, c) -> { b.writeUtf(c.first()); b.writeUtf(c.aboutFirst()); b.writeUtf(c.second()); b.writeUtf(c.aboutSecond()); b.writeVarInt(c.players()); },
+			b -> new Game.Choice(b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readVarInt()));
+		private static final StreamCodec<RegistryFriendlyByteBuf, List<Game.Choice>> CHOICES = CHOICE.apply(ByteBufCodecs.list());
 		static final StreamCodec<RegistryFriendlyByteBuf, Kind> CODEC = StreamCodec.of((b, k) -> {
 			b.writeUtf(k.id); b.writeUtf(k.title); b.writeUtf(k.rules); ItemStack.OPTIONAL_STREAM_CODEC.encode(b, k.icon);
-			b.writeVarInt(k.min); b.writeVarInt(k.minutes); b.writeVarInt(k.items); b.writeVarInt(k.field); b.writeBoolean(k.anywhere); b.writeVarLong(k.bankIn); b.writeVarLong(k.cost);
-		}, b -> new Kind(b.readUtf(), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readBoolean(), b.readVarLong(), b.readVarLong()));
+			b.writeVarInt(k.min); b.writeVarInt(k.minutes); b.writeVarInt(k.items); b.writeVarInt(k.field); b.writeVarLong(k.bankIn); b.writeVarLong(k.cost); CHOICES.encode(b, k.choices); LINES.encode(b, k.ways);
+		}, b -> new Kind(b.readUtf(), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarLong(), b.readVarLong(), CHOICES.decode(b), LINES.decode(b)));
+		/** The rules as it was chosen. */
+		public String rules(int chosen) { return chosen < ways.size() ? ways.get(chosen) : rules; }
+		/** How many players it needs as it was chosen. */
+		public int min(int chosen) { int n = min; for (int i = 0; i < choices.size(); i++) if ((chosen >> i & 1) != 0) n = Math.max(n, choices.get(i).players()); return n; }
 	}
 
 	/** One tournament that is over. @param ago ticks */
@@ -58,15 +66,18 @@ public final class Talk {
 	 * The tournament that is about to start or running, for everybody on the server.
 	 * @param starter nothing if it starts by itself @param cost what the starter has paid @param prize what there is to win so far, with the cost and the fees
 	 * @param left ticks until it starts, while people decide @param whole how many they had at first @param mine 0 = not answered, 1 = joins, 2 = does not
+	 * @param drawn this player is the one the others will be after; nobody else is told @param note what only this player has to know before it starts, or nothing
 	 */
-	public record Call(Stage stage, String title, String rules, ItemStack icon, String starter, boolean own, int field, long fee, long cost, long prize, int left, int whole, int percent, int min, List<UUID> in, int mine) implements CustomPacketPayload {
+	public record Call(Stage stage, String title, String rules, ItemStack icon, String starter, boolean own, int field, long fee, long cost, long prize, int left, int whole, int percent, int min, List<UUID> in, int mine, boolean drawn, String note) implements CustomPacketPayload {
 		public static final Type<Call> TYPE = Net.type("arena_call");
-		public static final Call NONE = new Call(Stage.NONE, "", "", ItemStack.EMPTY, "", false, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), 0);
+		public static final Call NONE = new Call(Stage.NONE, "", "", ItemStack.EMPTY, "", false, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), 0, false, "");
 		static final StreamCodec<RegistryFriendlyByteBuf, Call> CODEC = StreamCodec.of((b, c) -> {
 			b.writeEnum(c.stage); b.writeUtf(c.title); b.writeUtf(c.rules); ItemStack.OPTIONAL_STREAM_CODEC.encode(b, c.icon); b.writeUtf(c.starter); b.writeBoolean(c.own); b.writeVarInt(c.field);
-			b.writeVarLong(c.fee); b.writeVarLong(c.cost); b.writeVarLong(c.prize); b.writeVarInt(c.left); b.writeVarInt(c.whole); b.writeVarInt(c.percent); b.writeVarInt(c.min); PEOPLE.encode(b, c.in); b.writeVarInt(c.mine);
+			b.writeVarLong(c.fee); b.writeVarLong(c.cost); b.writeVarLong(c.prize); b.writeVarInt(c.left); b.writeVarInt(c.whole); b.writeVarInt(c.percent); b.writeVarInt(c.min); PEOPLE.encode(b, c.in); b.writeVarInt(c.mine); b.writeBoolean(c.drawn); b.writeUtf(c.note);
 		}, b -> new Call(b.readEnum(Stage.class), b.readUtf(), b.readUtf(), ItemStack.OPTIONAL_STREAM_CODEC.decode(b), b.readUtf(), b.readBoolean(), b.readVarInt(),
-			b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), PEOPLE.decode(b), b.readVarInt()));
+			b.readVarLong(), b.readVarLong(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), PEOPLE.decode(b), b.readVarInt(), b.readBoolean(), b.readUtf()));
+		/** It is played right where everybody is. */
+		public boolean here() { return stage != Stage.NONE && field == Game.Field.HERE.ordinal(); }
 		/** People are deciding about a big game that starts by itself. */
 		public boolean byItself() { return stage == Stage.ASK && starter.isEmpty(); }
 		@Override public Type<Call> type() { return TYPE; }
@@ -105,10 +116,17 @@ public final class Talk {
 		@Override public Type<Point> type() { return TYPE; }
 	}
 
-	/** Please start one. @param copy on the copy of the town instead of wild land, for games that offer both */
-	public record Start(String game, boolean own, boolean copy, long fee) implements CustomPacketPayload {
+	/** Whether this player may fly with an elytra now. */
+	public record Wings(boolean clipped) implements CustomPacketPayload {
+		public static final Type<Wings> TYPE = Net.type("arena_wings");
+		static final StreamCodec<RegistryFriendlyByteBuf, Wings> CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Wings::clipped, Wings::new);
+		@Override public Type<Wings> type() { return TYPE; }
+	}
+
+	/** Please start one. @param chosen see {@link Game#with} */
+	public record Start(String game, boolean own, int chosen, long fee) implements CustomPacketPayload {
 		public static final Type<Start> TYPE = Net.type("arena_start");
-		static final StreamCodec<RegistryFriendlyByteBuf, Start> CODEC = StreamCodec.composite(ByteBufCodecs.stringUtf8(64), Start::game, ByteBufCodecs.BOOL, Start::own, ByteBufCodecs.BOOL, Start::copy, ByteBufCodecs.VAR_LONG, Start::fee, Start::new);
+		static final StreamCodec<RegistryFriendlyByteBuf, Start> CODEC = StreamCodec.composite(ByteBufCodecs.stringUtf8(64), Start::game, ByteBufCodecs.BOOL, Start::own, ByteBufCodecs.VAR_INT, Start::chosen, ByteBufCodecs.VAR_LONG, Start::fee, Start::new);
 		@Override public Type<Start> type() { return TYPE; }
 	}
 
@@ -138,7 +156,8 @@ public final class Talk {
 		Net.toClient(Board.TYPE, Board.CODEC);
 		Net.toClient(Point.TYPE, Point.CODEC);
 		Net.toClient(Answer.TYPE, Answer.CODEC);
-		Net.toServer(Start.TYPE, Start.CODEC, (m, p) -> Net.send(p, new Answer(Arena.start(p, m.game, m.own, m.copy, m.fee))));
+		Net.toClient(Wings.TYPE, Wings.CODEC);
+		Net.toServer(Start.TYPE, Start.CODEC, (m, p) -> Net.send(p, new Answer(Arena.start(p, m.game, m.own, m.chosen, m.fee))));
 		Net.toServer(Press.TYPE, Press.CODEC, (m, p) -> Arena.press(p, m.what, m.who));
 	}
 }

@@ -184,8 +184,8 @@ public class LookAround implements FabricClientGameTest {
 		more.put("server list", net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen::new);
 		more.put("language", back -> new net.minecraft.client.gui.screens.options.LanguageSelectScreen(back, options, net.minecraft.client.Minecraft.getInstance().getLanguageManager()));
 		more.forEach((name, make) -> look(name, () -> { t.setScreen(() -> make.apply(title.get())); t.waitTicks(10); shot(t, name); }));
-		// Sodium's, which players see instead. Only with the pack's mods.
-		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium")) for (String page : java.util.List.of("sodium", "season")) look("video settings of " + page, () -> { t.setScreen(() -> sodium(title.get(), page)); t.waitTicks(10); shot(t, "video settings of " + page); });
+		// Sodium's, which players see instead. Only with the pack's mods. Ours is left out where Cubes Without Borders does the borderless window, see Borderless.possible().
+		if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("sodium")) for (String page : net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("cwb") ? java.util.List.of("sodium") : java.util.List.of("sodium", "season")) look("video settings of " + page, () -> { t.setScreen(() -> sodium(title.get(), page)); t.waitTicks(10); shot(t, "video settings of " + page); });
 		t.setScreen(title);
 		t.waitTicks(3);
 	}

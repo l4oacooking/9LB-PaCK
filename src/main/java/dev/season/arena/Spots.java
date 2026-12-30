@@ -27,6 +27,13 @@ final class Spots {
 	/** Looking from there to the middle, as the game counts: 0 = south, 90 = west. */
 	static float inwards(double x, double z) { return x == 0 && z == 0 ? 0 : (float) Math.toDegrees(Math.atan2(x, -z)); }
 
+	/** The one in the middle of these numbers. One player far away does not move it, as an average would. */
+	static double median(java.util.List<Double> all) {
+		java.util.List<Double> in = all.stream().sorted().toList();
+		int n = in.size();
+		return n == 0 ? 0 : (in.get((n - 1) / 2) + in.get(n / 2)) / 2;
+	}
+
 	/**
 	 * The highest block one can stand on with two free blocks above. A tree does not count as long as there is ground below it.
 	 * @return {@code bottom - 1} if there is nothing to stand on

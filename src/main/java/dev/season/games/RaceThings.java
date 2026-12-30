@@ -10,7 +10,8 @@ import java.util.Set;
 /** Everything an item race can ask for. Five levels: from "look down" to "you need a cave, a furnace and luck". */
 public final class RaceThings {
 	/** What the land around has to offer. */
-	public enum Need { TREES, SAND, SNOW, ANIMALS, WATER }
+	public enum Need { TREES, SAND, SNOW, ANIMALS, WATER, /** It is not set to peaceful. This and everything after it is only for bingo, see {@link Land}. */ MONSTERS,
+		COWS, SHEEP, CHICKENS, FISH, CANE, PUMPKINS, MUSHROOMS, KELP, CLAY, APPLES, WHEAT, EMERALDS }
 
 	/**
 	 * @param accepts item ids, or a tag with # in front: any of them counts. The first one that is an item is the picture.

@@ -3,6 +3,7 @@
 	"minVersion": "0.8",
 	"package": "dev.season.arena.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": ["EntityMixin", "PlayerAdvancementsMixin", "ServerPlayerMixin", "TamableAnimalMixin"],
+	"mixins": ["ChunkMapAccess", "ChunkMapMixin", "EntitiesAccess", "EntityMixin", "EntityStorageAccess", "ExplosionMixin", "LevelAccess", "LevelChunkMixin", "PlayerAdvancementsMixin", "PlayerChunkSenderMixin", "PrepareSpawnTaskMixin", "ServerAccess", "ServerLevelMixin",
+		"ServerPlayerHopMixin", "ServerPlayerMixin", "SimpleRegionStorageMixin", "TamableAnimalMixin"],
 	"injectors": { "defaultRequire": 0 }
 }

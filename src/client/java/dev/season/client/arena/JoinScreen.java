@@ -58,7 +58,7 @@ final class JoinScreen extends PanelScreen {
 		fact(g, "To win", c.prize() == 0 ? "Glory" : (c.prize() > c.cost() + c.fee() * c.in().size() ? "Up to " : "") + Money.text(c.prize()), x + third + 2, y, third, Theme.GREEN);
 		fact(g, "Items", c.own() ? "Your own" : "Same for all", x + 2 * third + 4, y, w - 2 * third - 4, Theme.TEXT);
 		// What everybody asks before they press the button.
-		Theme.text(g, c.own() ? "Only copies. Your real things are safe at home." : "Your own things are kept safe at home.", x + 1, y + facts + 2, w - 2, Theme.DIM);
+		Theme.text(g, c.here() ? "Afterwards everybody has exactly what they have now." : c.own() ? "Only copies. Your real things are safe at home." : "Your own things are kept safe at home.", x + 1, y + facts + 2, w - 2, Theme.DIM);
 		y += facts + SAFE + 3;
 		int need = c.min() - c.in().size(), fx = x + 1;
 		for (int i = 0; i < c.in().size() && fx + 14 < x + w - 96; i++, fx += 15) Live.face(g, c.in().get(i), fx, y + 1, 12);

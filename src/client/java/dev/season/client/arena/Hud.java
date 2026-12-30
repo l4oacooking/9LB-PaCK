@@ -26,7 +26,7 @@ final class Hud {
 	static void draw(GuiGraphics g, float partial) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.options.hideGui || mc.player == null || mc.getDebugOverlay().showDebugScreen()) return;
-		if (!Live.in()) { invitation(g, mc); return; }
+		if (!Live.in()) { invitation(g, mc); soon(g, mc); return; }
 		board(g);
 		if (Live.point.on()) compass(g, mc.player, partial);
 		if (Live.inside.role() == Talk.Role.WATCHES) living(g);
@@ -42,7 +42,7 @@ final class Hud {
 
 	/** Minecraft's own bars, one of which says that a big game starts by itself. They stay clear of what the mod shows at the top, and the other way round. */
 	static void bars(GuiGraphics g, Runnable draw) {
-		int n = Minecraft.getInstance().gui.getBossOverlay() instanceof BossBars b ? b.season$arena$all().size() : Live.call.byItself() ? 1 : 0;
+		int n = Minecraft.getInstance().gui.getBossOverlay() instanceof BossBars b ? b.season$arena$all().size() : Live.call.byItself() || Live.call.here() ? 1 : 0;
 		if (n == 0) { draw.run(); return; }
 		int down = TopEdge.others() == 0 ? 0 : TopEdge.others() + LINE;
 		TopEdge.bars(down + Math.min(n * BAR, g.guiHeight() / 3 + BAR));
@@ -60,14 +60,28 @@ final class Hud {
 	private static void invitation(GuiGraphics g, Minecraft mc) {
 		Talk.Call c = Live.call;
 		if (mc.screen != null || c.stage() == Talk.Stage.NONE || c.stage() == Talk.Stage.PLAY || c.mine() == 2) return;
+		// The big words say the same at that moment, and a long line of them reaches over here.
+		if (c.here() && Live.title != null) return;
 		boolean ask = c.stage() == Talk.Stage.ASK;
-		int w = 132, h = 33, x = 5, y = g.guiHeight() / 3;
+		// Nobody but the hunted one ever sees that it is them.
+		boolean hunted = c.drawn(), here = c.here();
+		int w = 132, note = c.note().isEmpty() ? 0 : Live.lines(c.note(), 120) + 3, h = 33 + note, x = 5, y = g.guiHeight() / 3;
 		Theme.chip(g, x, y, w, h, c.mine() == 1 ? Theme.BRASS : Theme.BRASS_DARK);
 		Theme.chip(g, x + 1, y + 1, w - 2, h - 2, Theme.SCREEN);
 		g.renderItem(c.icon(), x + 5, y + 5);
 		Theme.text(g, c.title(), x + 25, y + 5, w - 30, Theme.TEXT);
-		Theme.text(g, c.mine() == 1 ? ask ? "You play, " + Live.clock(Live.callLeft()) : "Making the land" : "Phone (" + phoneKey() + "): join?", x + 25, y + 15, w - 30, c.mine() == 1 ? Theme.GREEN : Theme.AMBER);
+		Theme.text(g, c.mine() == 1 ? ask ? (hunted ? "Run! " : here ? "Right here, " : "You play, ") + Live.clock(Live.callLeft()) : here ? "It starts" : "Making the land" : "Phone (" + phoneKey() + "): join?", x + 25, y + 15, w - 30, hunted ? Theme.RED : c.mine() == 1 ? Theme.GREEN : Theme.AMBER);
+		if (note > 0) { Theme.paragraph(g, c.note(), x + 6, y + 26, 120, Theme.AMBER); }
 		Theme.bar(g, x + 5, y + h - 6, w - 10, 2, ask ? Live.callPart() : c.percent() / 100.0, ask && Live.callLeft() < 200 ? Theme.AMBER : Theme.BRASS);
+	}
+
+	/** A game right where everybody is has no countdown of its own: it is counted down here, and then they are in the middle of it. */
+	private static void soon(GuiGraphics g, Minecraft mc) {
+		// The big words wait until a menu is closed. They are the only sign the hunted one gets at once.
+		if (mc.screen != null) { if (Live.title != null) Live.titleAt = Util.getMillis(); return; }
+		Talk.Call c = Live.call;
+		int left = Live.callLeft();
+		if (c.here() && c.mine() == 1 && c.stage() == Talk.Stage.ASK && left > 0 && left <= 100) number(g, left); else title(g);
 	}
 
 	// ---- while it runs
@@ -160,9 +174,11 @@ final class Hud {
 
 	private static void countdown(GuiGraphics g) {
 		int left = Live.count(), n = (left + 19) / 20;
-		int mid = g.guiWidth() / 2, y = g.guiHeight() / 4;
-		if (n > 5) { words(g, Live.inside.title(), "Get ready. It starts in " + n, mid, y, 1); return; }
-		if (n == 0) return;
+		if (n > 5) { words(g, Live.inside.title(), "Get ready. It starts in " + n, g.guiWidth() / 2, g.guiHeight() / 4, 1); return; }
+		if (n > 0) number(g, left);
+	}
+	private static void number(GuiGraphics g, int left) {
+		int mid = g.guiWidth() / 2, y = g.guiHeight() / 4, n = (left + 19) / 20;
 		// Every number comes in big and settles.
 		float t = 1 - (left % 20 == 0 ? 1 : left % 20 / 20f), size = 4 + 2 * (float) Math.pow(1 - Math.min(1, t * 2.5f), 2);
 		String s = Integer.toString(n);

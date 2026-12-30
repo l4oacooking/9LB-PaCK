@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,6 +53,8 @@ public final class Tournament implements Match {
 	static final int COUNTDOWN = 10 * 20, CELEBRATION = 9 * 20;
 	/** If the land is not there by then, something is wrong with it. */
 	private static final int LONGEST_WAIT = 4 * 60 * 20;
+	/** So long the others wait for somebody who has just died at home. */
+	private static final int LONGEST_DEATH = 20 * 20;
 
 	final Game game;
 	final long fee, cost;
@@ -59,7 +62,9 @@ public final class Tournament implements Match {
 	private final UUID host;
 	private final MinecraftServer server;
 	private final boolean own;
-	private final Place place;
+	private final Land place;
+	/** The same land, if it is played right where everybody is. */
+	private final Here here;
 	private final RandomSource random = RandomSource.create();
 	/** Who said yes. Empty once they are inside. */
 	private final Set<UUID> planned;
@@ -69,6 +74,13 @@ public final class Tournament implements Match {
 	/** How many ticks those who have left were in the match. */
 	private final Map<UUID, Integer> stayed = new HashMap<>();
 	private final Map<UUID, Vec3> frozen = new HashMap<>();
+	/** Whom the others are after. */
+	private final Set<UUID> drawn;
+	/** Where those who were drawn stood when they were told; they come back to there. */
+	private final Map<UUID, Body.Spot> homes;
+	/** Borders that only one player sees: where, and how far. */
+	private final Map<UUID, Fence> fences = new HashMap<>();
+	private record Fence(Vec3 middle, int radius) {}
 	/** Where everybody was a tick ago. */
 	private final Map<UUID, Vec3> before = new HashMap<>();
 	private final Map<UUID, List<String>> boards = new HashMap<>();
@@ -78,7 +90,7 @@ public final class Tournament implements Match {
 	private Round round;
 	private Phase phase = Phase.LAND;
 	/** Ticks in this phase. */
-	private int ticks, nobodyLeft;
+	private int ticks, nobodyLeft, last;
 	private boolean dirty;
 	/** Set by the round, dealt with at the end of the tick, because the round may still be in the middle of something. */
 	private List<UUID> winners;
@@ -86,7 +98,8 @@ public final class Tournament implements Match {
 	/** What was paid out, once it is decided; until then -1. */
 	private long paid = -1;
 
-	Tournament(MinecraftServer server, Lobby lobby, Place place) {
+	/** @param homes see {@link #homes} */
+	Tournament(MinecraftServer server, Lobby lobby, Land place, Map<UUID, Body.Spot> homes) {
 		this.server = server;
 		game = lobby.game;
 		fee = lobby.fee;
@@ -95,10 +108,18 @@ public final class Tournament implements Match {
 		own = lobby.own;
 		this.place = place;
 		planned = new LinkedHashSet<>(lobby.in());
+		drawn = new LinkedHashSet<>(lobby.drawn());
+		this.homes = Map.copyOf(homes);
+		here = place instanceof Here h ? h : null;
+		last = game.minutes() * 60 * 20;
 	}
 
 	public Phase phase() { return phase; }
-	Place place() { return place; }
+	Land place() { return place; }
+	/** Whom the others are after, also before anybody is inside. */
+	Set<UUID> hunted() { return drawn; }
+	/** Played right where everybody is. */
+	boolean here() { return here != null; }
 	Collection<UUID> planned() { return planned; }
 	/** Everybody who went in to play, also those who are out or have left. */
 	Collection<UUID> players() { return played; }
@@ -128,7 +149,8 @@ public final class Tournament implements Match {
 				}
 				case BUILD -> {
 					if (stops(planned)) return;
-					if (round.prepare()) enter();
+					if (here != null && ticks < LONGEST_DEATH && waitsForSomebody()) place.ready();
+					else if (round.prepare()) enter();
 					else if (ticks > LONGEST_WAIT) throw new IllegalStateException("The round did not get ready");
 				}
 				case COUNTDOWN -> {
@@ -155,6 +177,9 @@ public final class Tournament implements Match {
 		if (phase != Phase.OVER) { guard(); tell(); }
 	}
 
+	/** Everybody is in it without having asked for it, so nobody is left behind only because they are just coming back to life. */
+	private boolean waitsForSomebody() { return planned.stream().map(u -> Players.online(server, u)).anyMatch(p -> p != null && !p.isAlive()); }
+
 	private void go(Phase next) { phase = next; ticks = 0; dirty = true; }
 
 	private boolean tooFew(int n) {
@@ -163,9 +188,9 @@ public final class Tournament implements Match {
 		return true;
 	}
 
-	/** The same as long as nobody plays yet, when the one who pays for it must be there, too. */
+	/** The same as long as nobody plays yet, when the one who pays for it must be there, too. Not where everybody is in it and has waited five minutes for it. */
 	private boolean stops(Collection<UUID> who) {
-		if (cost == 0 || who.contains(host)) return tooFew(who.size());
+		if (cost == 0 || here != null || who.contains(host)) return tooFew(who.size());
 		cancel(Players.name(server, host) + ", who started it, is not coming.");
 		return true;
 	}
@@ -182,16 +207,21 @@ public final class Tournament implements Match {
 			else ready.add(p);
 		}
 		if (stops(ready.stream().map(ServerPlayer::getUUID).toList())) return;
+		if (nobodyToHunt(ready.stream().map(ServerPlayer::getUUID).toList())) return;
+		long began = System.nanoTime();
 		for (ServerPlayer p : ready) Arena.pocket(p);
 		for (ServerPlayer p : List.copyOf(ready)) if (!Records.pay(server, p.getUUID(), fee, game.title())) ready.remove(p);
 		// What is kept and what the world looks like must be from the same moment. Otherwise a crash could bring back things that are also still lying in a chest.
 		Arena.saveWorld(server);
 		planned.clear();
+		long saved = System.nanoTime();
+		Map<UUID, Body.Spot> starts = here == null ? Map.of() : here.begin(ready);
 		int n = 0;
 		for (ServerPlayer p : ready) {
 			UUID who = p.getUUID();
-			Vec3 at = spot(n++, ready.size(), 0.5);
-			if (Arena.take(p, home -> Body.dress(home, level(), at, Spots.inwards(at.x - middle().x, at.z - middle().z), own))) {
+			Body.Spot start = starts.get(who);
+			Vec3 at = start == null ? spot(n++, ready.size(), 0.5) : start.at();
+			if (Arena.take(p, start == null ? null : homes.getOrDefault(who, Here.landing(p)), home -> start == null ? Body.dress(home, level(), at, Spots.inwards(at.x - middle().x, at.z - middle().z), own) : Body.dress(home, start))) {
 				inside.put(who, Role.ALIVE);
 				played.add(who);
 				frozen.put(who, p.position());
@@ -200,9 +230,24 @@ public final class Tournament implements Match {
 				no(p, "You could not join, because your things could not be kept safe. Nothing of yours was touched.");
 			}
 		}
-		if (stops(inside.keySet())) return;
+		if (stops(inside.keySet()) || nobodyToHunt(inside.keySet())) return;
 		go(Phase.COUNTDOWN);
 		for (ServerPlayer p : alive()) round.enter(p);
+		if (here == null) return;
+		// They had five minutes to get ready, and their own game has counted down already.
+		here.settled(starts.values());
+		frozen.clear();
+		go(Phase.PLAY);
+		sound(SoundEvents.PLAYER_LEVELUP, 1.4F);
+		round.begin();
+		Season.LOG.info("{} players went over into the copy of the world: {} ms to save the real one, {} ms for the rest", ready.size(), (saved - began) / 1_000_000, (System.nanoTime() - saved) / 1_000_000);
+	}
+
+	/** The one they are all after could not come along. */
+	private boolean nobodyToHunt(Collection<UUID> who) {
+		if (drawn.isEmpty() || drawn.stream().anyMatch(who::contains)) return false;
+		cancel("The one you would have hunted could not come.");
+		return true;
 	}
 
 	private void no(ServerPlayer p, String text) { Notify.send(p, Arena.APP, game.title(), text); }
@@ -210,7 +255,7 @@ public final class Tournament implements Match {
 	private void play() {
 		if (inside.values().stream().allMatch(r -> r == Role.GUEST)) nobodyWins("Everybody has left.");
 		if (!decided()) round.tick();
-		if (!decided() && ticks >= game.minutes() * 60 * 20) { round.timeUp(); if (!decided()) nobodyWins("Time is up."); }
+		if (!decided() && ticks >= last) { round.timeUp(); if (!decided()) nobodyWins("Time is up."); }
 		// A round that forgets to end does not go on without players.
 		nobodyLeft = alive().isEmpty() ? nobodyLeft + 1 : 0;
 		if (!decided() && nobodyLeft > 100) nobodyWins("Nobody is left.");
@@ -220,6 +265,9 @@ public final class Tournament implements Match {
 	private boolean decided() { return winners != null || why != null; }
 
 	private void finish() {
+		// The real land around everybody gets ready while the winner is celebrated.
+		if (here != null) here.goingHome(inside.keySet().stream().map(u -> Arena.homeOf(server, u)).filter(Objects::nonNull).toList());
+		fences.clear();
 		if (winners == null || winners.isEmpty()) { cancelled(why == null ? "Nobody has won." : why); paid = 0; go(Phase.END); return; }
 		long bank = bank(ticks), pot = Records.pot(server) + bank;
 		paid = pot;
@@ -289,6 +337,7 @@ public final class Tournament implements Match {
 		boards.remove(who);
 		shown.remove(who);
 		points.remove(who);
+		fences.remove(who);
 		Arena.bringHome(p);
 		dirty = true;
 		// Only the first time: they may come back to watch and leave again.
@@ -315,8 +364,9 @@ public final class Tournament implements Match {
 	boolean watch(ServerPlayer p) {
 		Arena.pocket(p);
 		Arena.saveWorld(server);
-		Vec3 at = middle().add(0, 6, 0);
-		if (!Arena.take(p, home -> Body.dress(home, level(), at, 0, false))) return false;
+		// The whole world is a big place, so they come out where somebody is.
+		Vec3 at = (here == null || alive().isEmpty() ? middle() : alive().getFirst().position()).add(0, 6, 0);
+		if (!Arena.take(p, null, home -> Body.dress(home, level(), at, 0, false))) return false;
 		inside.put(p.getUUID(), Role.GUEST);
 		p.setGameMode(GameType.SPECTATOR);
 		dirty = true;
@@ -387,9 +437,33 @@ public final class Tournament implements Match {
 			// Nobody jumps over the border with a pearl or a fruit. Whom it overtakes while they walk is only hurt by it, as at home.
 			Vec3 was = before.put(p.getUUID(), p.position());
 			if (plays && was != null && Spots.jumped(was.x, was.z, p.getX(), p.getZ(), b.getMinX(), b.getMinZ(), b.getMaxX(), b.getMaxZ())) { back(p); before.put(p.getUUID(), p.position()); continue; }
+			fence(p);
 			if (plays ? far > radius() + 6 : far > radius() + 40 || p.getY() < level().getMinY() - 12 || p.getY() > level().getMaxY() + 60) back(p);
 		}
 	}
+	/** Whoever has a border of their own sees Minecraft's wall, which stops them. Getting over it in another way hurts, as it does everywhere. */
+	private void fence(ServerPlayer p) {
+		Fence f = fences.get(p.getUUID());
+		if (f == null || phase != Phase.PLAY || ticks % 20 != 0) return;
+		double over = Math.max(Math.abs(p.getX() - f.middle.x), Math.abs(p.getZ() - f.middle.z)) - f.radius;
+		if (over <= 1) return;
+		title(p, "Go back", "You must stay behind the wall");
+		if (over > 5) p.hurtServer(level(), level().damageSources().outOfBorder(), (float) Math.max(1, Math.floor((over - 5) * 0.2)));
+	}
+	@Override public void fence(ServerPlayer p, Vec3 middle, int radius) {
+		if (!has(p.getUUID())) return;
+		WorldBorder b = level().getWorldBorder();
+		if (middle == null) { if (fences.remove(p.getUUID()) == null) return; }
+		else {
+			fences.put(p.getUUID(), new Fence(middle, radius));
+			b = new WorldBorder();
+			b.setCenter(middle.x, middle.z);
+			b.setSize(radius * 2);
+			b.setWarningBlocks(16);
+		}
+		p.connection.send(new ClientboundInitializeBorderPacket(b));
+	}
+
 	/** To a place inside, near where they are. */
 	private void back(ServerPlayer p) {
 		double r = Math.max(2, level().getWorldBorder().getSize() / 2 - 3);
@@ -432,13 +506,15 @@ public final class Tournament implements Match {
 	// ---- what the round can do
 
 	@Override public MinecraftServer server() { return server; }
-	@Override public ServerLevel level() { return place.level; }
+	@Override public ServerLevel level() { return place.level(); }
 	@Override public BlockPos center() { return place.center(); }
-	@Override public int radius() { return place.radius; }
+	@Override public int radius() { return place.radius(); }
 	@Override public int time() { return phase == Phase.PLAY || phase == Phase.END ? ticks : 0; }
-	@Override public int timeLeft() { return phase == Phase.PLAY ? Math.max(0, game.minutes() * 60 * 20 - ticks) : started() ? 0 : game.minutes() * 60 * 20; }
+	@Override public int timeLeft() { return phase == Phase.PLAY ? Math.max(0, last - ticks) : started() ? 0 : last; }
 	@Override public RandomSource random() { return random; }
 	@Override public boolean ownItems() { return own; }
+	@Override public Set<UUID> drawn() { return drawn.stream().filter(this::plays).collect(Collectors.toCollection(LinkedHashSet::new)); }
+	@Override public void lasts(int ticks) { last = Math.min(ticks, game.minutes() * 60 * 20); dirty = true; }
 
 	private List<ServerPlayer> online(Collection<UUID> who) { return who.stream().map(u -> Players.online(server, u)).filter(Objects::nonNull).collect(Collectors.toCollection(ArrayList::new)); }
 	/** Before anybody is inside: those who will be. */
@@ -449,6 +525,7 @@ public final class Tournament implements Match {
 		Role r = inside.get(p.getUUID());
 		if (r != Role.ALIVE && r != Role.HUNTER) return;
 		inside.put(p.getUUID(), Role.OUT);
+		fence(p, null, 0);
 		frozen.remove(p.getUUID());
 		p.closeContainer();
 		p.getInventory().clearContent();
@@ -492,9 +569,18 @@ public final class Tournament implements Match {
 		double[] at = Spots.ring(n, of, radius() * share);
 		int x = Mth.floor(place.center().getX() + 0.5 + at[0]), z = Mth.floor(place.center().getZ() + 0.5 + at[1]);
 		// In a town the highest ground is often a roof, and nobody wants to start on one.
-		BlockPos g = switch (place.field) { case VOID -> ground(x, z); case WILD -> Fields.stand(level(), x, z, 8); case SPAWN_COPY -> Fields.near(level(), new BlockPos(x, place.center().getY() + 1, z), 8); };
+		BlockPos g = switch (place.field()) { case VOID -> ground(x, z); case WILD -> Fields.stand(level(), x, z, 8); case SPAWN_COPY, HERE -> Fields.near(level(), new BlockPos(x, place.center().getY() + 1, z), 8); };
 		if (g.getY() < level().getMinY()) g = ground(x, z);
 		return Vec3.atBottomCenterOf(g).add(0, 1, 0);
+	}
+
+	@Override public Vec3 near(Vec3 at, int least, int most) {
+		for (int i = 0; i < 60; i++) {
+			double a = random.nextDouble() * 2 * Math.PI, r = least + random.nextDouble() * (most - least);
+			BlockPos g = Here.safe(level(), Mth.floor(at.x + Math.cos(a) * r), Mth.floor(at.z + Math.sin(a) * r), 3);
+			if (g != null) return Vec3.atBottomCenterOf(g).add(0, 1, 0);
+		}
+		return at;
 	}
 
 	@Override public void give(ServerPlayer p, ItemStack stack) {
@@ -516,6 +602,13 @@ public final class Tournament implements Match {
 	@Override public void border(double radius, int ticks) {
 		WorldBorder b = level().getWorldBorder();
 		double to = Math.max(1, radius * 2);
+		if (here != null && ticks <= 0) {
+			here.radius((int) Math.ceil(radius));
+			b.setCenter(place.center().getX() + 0.5, place.center().getZ() + 0.5);
+			b.setDamagePerBlock(0.4);
+			b.setSafeZone(1);
+			b.setWarningBlocks(6);
+		}
 		if (ticks <= 0) b.setSize(to); else b.lerpSizeBetween(b.getSize(), to, ticks, level().getGameTime());
 	}
 

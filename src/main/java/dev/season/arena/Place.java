@@ -22,7 +22,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /** The piece of land of one match. It gets ready bit by bit while people are still deciding, so nobody has to wait and the game does not stutter. */
-final class Place {
+final class Place implements Land {
 	/** Copying a chunk takes about a tenth of a millisecond; more per tick would not make it faster, because loading is what takes long. */
 	private static final int PER_TICK = 12;
 	/** Shapes with text or colours, which are nothing without their data. All other blocks with something inside start empty. */
@@ -50,10 +50,15 @@ final class Place {
 		level = Fields.level(server, field);
 		if (level == null) throw new IllegalStateException("The world for tournaments is missing");
 		chunks = (radius + 15) / 16 + 2;
+		// The border still stands around the last match, also after a restart, and Minecraft puts no animals on land outside of it. Nobody is in there now: a new place is only made when no match is on.
+		WorldBorder border = level.getWorldBorder();
+		border.setCenter(0, 0);
+		border.setSize(WorldBorder.MAX_SIZE);
 		BlockPos corner = Fields.next(server);
 		switch (field) {
 			case WILD -> { middle = nice(corner); lay(); }
 			case VOID -> { middle = corner.offset(8, 100, 8); lay(); }
+			case HERE -> throw new IllegalArgumentException("That land is there already, see Here");
 			case SPAWN_COPY -> {
 				var spawn = server.getRespawnData();
 				from = server.getLevel(spawn.dimension());
@@ -70,6 +75,10 @@ final class Place {
 		// Nothing in here is worth writing to the disk, and saving would take time every time somebody goes in.
 		level.noSave = true;
 	}
+
+	@Override public Game.Field field() { return field; }
+	@Override public ServerLevel level() { return level; }
+	@Override public int radius() { return radius; }
 
 	private void lay() {
 		laid = true;
@@ -99,8 +108,7 @@ final class Place {
 		return best;
 	}
 
-	/** Once per tick until it is true. */
-	boolean ready() {
+	@Override public boolean ready() {
 		if (center != null) return true;
 		if (!laid) {
 			int n = 0;
@@ -143,17 +151,17 @@ final class Place {
 	}
 
 	/** How far it is, 0 to 100. */
-	int percent() {
+	@Override public int percent() {
 		if (center != null) return 100;
 		int all = (2 * chunks + 1) * (2 * chunks + 1);
 		return copies == 0 ? 100 * there() / all : laid ? 50 + 50 * there() / all : 50 * (copies - copy.size()) / copies;
 	}
 
 	/** The middle, once it is {@link #ready}. */
-	BlockPos center() { return center; }
+	@Override public BlockPos center() { return center; }
 
 	/** Lets go of the land. Nobody may be there any more. */
-	void close() {
+	@Override public void close() {
 		if (!open) return;
 		open = false;
 		if (laid) level.getChunkSource().removeTicketWithRadius(Fields.TICKET, new ChunkPos(middle), chunks);

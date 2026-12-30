@@ -12,6 +12,7 @@
 			"dev.season.test.workers.WorkersTest",
 			"dev.season.test.missions.MissionsTest",
 			"dev.season.test.arena.ArenaTest",
+			"dev.season.test.arena.HereTest",
 			"dev.season.test.games.GamesTest",
 			"dev.season.test.races.RacesTest",
 			"dev.season.test.races.RacesNetTest",

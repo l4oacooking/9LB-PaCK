@@ -2,6 +2,8 @@ package dev.season.games;
 
 import dev.season.api.Net;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -42,11 +44,30 @@ public final class GamesNet {
 		@Override public Type<Race> type() { return TYPE; }
 	}
 
+	/** One square of a bingo card. @param had one bit for each side that has it */
+	public record Square(ItemStack picture, String title, String hint, long had) {
+		static final StreamCodec<RegistryFriendlyByteBuf, Square> CODEC = StreamCodec.composite(ItemStack.STREAM_CODEC, Square::picture, ByteBufCodecs.stringUtf8(60), Square::title, ByteBufCodecs.stringUtf8(120), Square::hint, ByteBufCodecs.VAR_LONG, Square::had, Square::new);
+	}
+	/** A player or a team. @param people nobody if all of them went home @param longest how many squares they have in their best line */
+	public record Side(String name, int colour, List<UUID> people, int squares, int longest) {
+		static final StreamCodec<RegistryFriendlyByteBuf, Side> CODEC = StreamCodec.composite(ByteBufCodecs.stringUtf8(40), Side::name, ByteBufCodecs.INT, Side::colour, UUIDUtil.STREAM_CODEC.<RegistryFriendlyByteBuf>cast().apply(ByteBufCodecs.list(100)), Side::people,
+			ByteBufCodecs.VAR_INT, Side::squares, ByteBufCodecs.VAR_INT, Side::longest, Side::new);
+	}
+
+	/** The bingo card and who has what. Without squares the game is over. @param sides always in the same order @param mine which of them you are, or below 0 for whoever watches */
+	public record Sheet(boolean lockout, boolean teams, List<Square> squares, List<Side> sides, int mine) implements CustomPacketPayload {
+		public static final Type<Sheet> TYPE = Net.type("games_bingo");
+		public static final Sheet NONE = new Sheet(false, false, List.of(), List.of(), -1);
+		static final StreamCodec<RegistryFriendlyByteBuf, Sheet> CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Sheet::lockout, ByteBufCodecs.BOOL, Sheet::teams, Square.CODEC.apply(ByteBufCodecs.list(25)), Sheet::squares, Side.CODEC.apply(ByteBufCodecs.list(64)), Sheet::sides, ByteBufCodecs.INT, Sheet::mine, Sheet::new);
+		@Override public Type<Sheet> type() { return TYPE; }
+	}
+
 	private GamesNet() {}
 
 	static void init() {
 		Net.toClient(Card.TYPE, Card.CODEC);
 		Net.toClient(Blindfold.TYPE, Blindfold.CODEC);
 		Net.toClient(Race.TYPE, Race.CODEC);
+		Net.toClient(Sheet.TYPE, Sheet.CODEC);
 	}
 }

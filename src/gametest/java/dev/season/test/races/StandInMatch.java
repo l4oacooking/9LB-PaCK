@@ -93,6 +93,10 @@ final class StandInMatch implements Match {
 	@Override public void clearItems(ServerPlayer p) { p.getInventory().clearContent(); }
 	@Override public void dropItems(ServerPlayer p) {}
 	@Override public void border(double radius, int ticks) {}
+	@Override public java.util.Set<java.util.UUID> drawn() { return java.util.Set.of(); }
+	@Override public void lasts(int ticks) {}
+	@Override public Vec3 near(Vec3 at, int least, int most) { return at; }
+	@Override public void fence(ServerPlayer p, Vec3 middle, int radius) {}
 	@Override public void title(ServerPlayer p, String title, String below) {}
 	@Override public void board(List<String> lines) { check(lines); board = List.copyOf(lines); }
 	@Override public void board(ServerPlayer p, List<String> lines) { check(lines); if (p == all.getFirst()) board = List.copyOf(lines); }

@@ -6,7 +6,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 
-/** What to find in an item race, on a clipboard. Right-click shows it large, with pictures and how to make things. */
+/** What to find, on a clipboard: the list of an item race or the card of bingo. Right-click shows it large, with pictures and how to make things. */
 public final class RaceListItem extends Item {
 	/** Set by the client. */
 	public static Runnable open = () -> {};

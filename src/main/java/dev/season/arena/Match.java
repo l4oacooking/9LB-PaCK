@@ -2,6 +2,7 @@ package dev.season.arena;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -51,6 +52,15 @@ public interface Match {
 	void dropItems(ServerPlayer player);
 	/** Lets the border move to this radius within some ticks. */
 	void border(double radius, int ticks);
+	/** Time is up at this tick of the match, but never later than {@link Game#minutes}. */
+	void lasts(int ticks);
+
+	/** Who was drawn by {@link Game#draw} and is still in it. */
+	Set<UUID> drawn();
+	/** A good place to stand between so many blocks from there, on land that is there already, so that nobody has to wait for it. If there is none, right there. */
+	Vec3 near(Vec3 at, int least, int most);
+	/** A border around this place that only this player sees and that only hurts them, or none with null. */
+	void fence(ServerPlayer player, Vec3 middle, int radius);
 
 	/** Big text in the middle of the screen for one player or, with null, for everybody. Never chat. */
 	void title(ServerPlayer player, String title, String below);

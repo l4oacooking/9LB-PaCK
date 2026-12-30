@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Who has found what in an item race. Once ticked it stays ticked, so nobody has to carry everything around. */
+/** Who has found what in an item race or on a bingo card. Once ticked it stays ticked, so nobody has to carry everything around. */
 public final class Finds<P> {
 	private static final class Sheet { long ticks; int count, last; }
 
@@ -30,6 +30,8 @@ public final class Finds<P> {
 	}
 
 	public boolean has(P who, int goal) { Sheet s = sheets.get(who); return s != null && (s.ticks >> goal & 1) != 0; }
+	/** One bit for each thing. */
+	public long ticks(P who) { Sheet s = sheets.get(who); return s == null ? 0 : s.ticks; }
 	public int count(P who) { Sheet s = sheets.get(who); return s == null ? 0 : s.count; }
 	public boolean done(P who) { return count(who) == goals; }
 	public void left(P who) { sheets.remove(who); }

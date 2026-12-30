@@ -12,11 +12,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
 /** The smallest game there can be: whoever dies is out, the last one wins. */
-final class Duel implements Game {
+class Duel implements Game {
 	private final String id;
 	private final Field field;
 	private final int min;
 	private final long cost;
+	/** Larger for tests that need all of a house inside the border. */
+	int radius = 16;
 	/** The round only finishes building when this says so, for tests that need the very last moment before people go in. */
 	BooleanSupplier ready = () -> true;
 
@@ -32,7 +34,7 @@ final class Duel implements Game {
 	@Override public Items items() { return Items.CHOICE; }
 	@Override public int minPlayers() { return min; }
 	@Override public long cost() { return cost; }
-	@Override public int radius(int players) { return 16; }
+	@Override public int radius(int players) { return radius; }
 
 	@Override public Round start(Match m) {
 		return new Round() {

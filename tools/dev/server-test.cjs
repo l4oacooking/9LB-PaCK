@@ -1,12 +1,15 @@
 // Runs the tests of single parts on a real server without a window, each part in its own small server and its own world.
-// usage: node tools/dev/server-test.cjs <copy folder> <part...|all|compile> [--good] [--at-once N] [--minutes N] [--after pid]
+// usage: node tools/dev/server-test.cjs <copy folder> <part...|all|compile> [--good] [--at-once N] [--minutes N] [--after pid] [--mods <folder>]
 // The copy folder is the one of gradle-copy.sh; it only gives the libraries and has to be made once, and again when they change: -I tools/dev/print-run.gradle --no-configuration-cache printRun
 // --good takes only the parts that are tested from the project and everything else from .check/good, the last state in which everything worked, so half finished work of others does not matter.
+// --only <words> takes only the tests with these words in their name, such as "here_test_*".
+// --mods <folder> gives the servers these mods as well, as they are on Modrinth: for what print-run.gradle cannot take, because it was built with a newer Loom (Beautify).
 //   node tools/dev/server-test.cjs <copy folder> keep [part...]   compiles and makes the project (or only these parts; "core" is the api) that state
 // At most three servers run at once on this PC, whoever starts them; the others wait.
 // Small on purpose, because the user may be playing: lowest priority, so it only gets what nothing else needs, one server at a time unless --at-once says more.
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : +args.splice(i, 2)[1]; };
+const atMods = args.indexOf('--mods'), moreMods = atMods < 0 ? '' : path.resolve(args.splice(atMods, 2)[1]), atOnly = args.indexOf('--only'), only = atOnly < 0 ? '' : args.splice(atOnly, 2)[1];
 const atOnce = opt('at-once', 1), minutes = opt('minutes', 9), after = opt('after', 0), flag = n => { const i = args.indexOf('--' + n); if (i >= 0) args.splice(i, 1); return i >= 0; }, useGood = flag('good'), [copy, ...wanted] = args;
 if (!copy || !wanted.length) { console.error('usage: node tools/dev/server-test.cjs <copy folder> <part...|all> [--at-once N] [--minutes N] [--after pid]'); process.exit(2); }
 os.setPriority(os.constants.priority.PRIORITY_LOW);
@@ -61,11 +64,12 @@ const one = part => new Promise(done => {
 	// Somebody else may be testing the same part. That must not end the other parts.
 	try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { console.log(`## ${part}: NOT TESTED, its folder is in use (${e.code})`); return done(false); }
 	fs.mkdirSync(res, { recursive: true }); fs.mkdirSync(world);
+	if (moreMods) fs.cpSync(moreMods, path.join(world, 'mods'), { recursive: true });
 	// Everything the tests bring along, but only this part's classes in the list.
 	fs.cpSync(path.join(root, 'src/gametest/resources'), res, { recursive: true });
 	fs.writeFileSync(path.join(res, 'fabric.mod.json'), JSON.stringify({ ...mod, entrypoints: { 'fabric-gametest': classes.filter(c => partOf(c) === part) } }));
 	const cpath = run.classpath.map(f => /[\\/]build[\\/]resources[\\/]gametest$/.test(f) ? res : moved(f)), file = path.join(dir, 'java.args'), q = s => '"' + s.replace(/\\/g, '/') + '"';
-	fs.writeFileSync(file, [...run.jvm.filter(a => !a.startsWith('@')).map(a => a.startsWith('-Dfabric.dli.config=') ? '-Dfabric.dli.config=' + cfg : a), '-Dfabric-api.gametest.report-file=' + report.replace(/\\/g, '/'), '-Xmx1300m', '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=2', '-XX:TieredStopAtLevel=1'].map(q).join('\n') + '\n-cp ' + q(cpath.join(';')) + '\n');
+	fs.writeFileSync(file, [...run.jvm.filter(a => !a.startsWith('@')).map(a => a.startsWith('-Dfabric.dli.config=') ? '-Dfabric.dli.config=' + cfg : a), '-Dfabric-api.gametest.report-file=' + report.replace(/\\/g, '/'), ...(only ? ['-Dfabric-api.gametest.filter=' + only] : []), '-Xmx1300m', '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=2', '-XX:TieredStopAtLevel=1'].map(q).join('\n') + '\n-cp ' + q(cpath.join(';')) + '\n');
 	const t = Date.now(), fd = fs.openSync(log, 'w'), p = cp.spawn(lunar.java, [...lunar.limits, '@' + file, run.main, ...run.args], { cwd: world, stdio: ['ignore', fd, fd] });
 	let late = false; const stop = setTimeout(() => { late = true; p.kill(); }, minutes * 60000);
 	p.on('exit', code => {

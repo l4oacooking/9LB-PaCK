@@ -1,7 +1,9 @@
 allprojects { afterEvaluate { p ->
 	// The other mods of the real server too: Lithium broke a thing that worked without it (2026-12-26). Not the voice chat, it wants a port of its own.
-	def others = new File(p.projectDir, '../../share/server/mods').canonicalFile.listFiles()?.findAll { it.name.endsWith('.jar') && !(it.name =~ /^(season|fabric-api|voicechat)/) } ?: []
-	if (!others) throw new GradleException('no mods in share/server/mods')
+	// Beautify was built with a newer Loom than ours can take in: server-test.cjs --mods <folder with it>. -PserverMods=<folder> takes the mods of a pack that is not out yet.
+	def folder = p.findProperty('serverMods') ? new File(p.findProperty('serverMods')) : new File(p.projectDir, '../../share/server/mods').canonicalFile
+	def others = folder.listFiles()?.findAll { it.name.endsWith('.jar') && !(it.name =~ /^(season|fabric-api|voicechat|beautify)/) } ?: []
+	if (!others) throw new GradleException('no mods in ' + folder)
 	p.dependencies.add('modLocalRuntime', p.files(others))
 	p.tasks.register('printRun') {
 		dependsOn 'compileGametestJava', 'processGametestResources', 'classes', 'clientClasses', p.tasks.runGameTest.taskDependencies

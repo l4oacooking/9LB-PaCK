@@ -2,7 +2,9 @@ package dev.season.test.arena;
 
 import com.mojang.authlib.GameProfile;
 import dev.season.api.Money;
+import dev.season.api.Notify;
 import dev.season.arena.Arena;
+import dev.season.arena.Talk;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,14 +13,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import net.fabricmc.fabric.impl.networking.ChannelInfoHolder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.BundlePacket;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,6 +48,8 @@ final class Friend {
 	/** Says how somebody is moving or counts by itself; not something one can own. */
 	private static final Set<String> PASSING = Set.of("Motion", "OnGround", "fall_distance", "warden_spawn_tracker", "foodTickTimer", "Air", "Fire", "HurtTime", "HurtByTimestamp", "PortalCooldown", "TicksFrozen", "SleepTimer", "Brain", "attributes", "recipeBook", "fabric:attachments");
 
+	private static final List<Identifier> HEARS = List.of(Talk.Call.TYPE.id(), Talk.Title.TYPE.id(), Talk.Board.TYPE.id(), Talk.Point.TYPE.id(), Talk.Inside.TYPE.id(), Talk.Wings.TYPE.id(), Notify.Notices.TYPE.id());
+
 	final GameProfile profile;
 	/** Where they stand at home. */
 	final Vec3 at;
@@ -51,26 +61,53 @@ final class Friend {
 	int in, back;
 	/** False if something is meant to be different afterwards. */
 	boolean same = true;
+	/** What the server has sent them since somebody last asked, but nothing older than a tick if nobody does. */
+	final List<Packet<?>> sent = new ArrayList<>();
+	/** Keeps {@link #sent} until it is cleared by hand. */
+	boolean listens;
+	private EmbeddedChannel channel;
 	private PrepareSpawnTask task;
 	private boolean held, fresh;
 
-	Friend(String name, Vec3 at) { this.at = at; profile = new GameProfile(UUID.randomUUID(), name); }
+	Friend(String name, Vec3 at) { this(UUID.randomUUID(), name, at); }
+	Friend(UUID id, String name, Vec3 at) { this.at = at; profile = new GameProfile(id, name); }
 
 	UUID id() { return profile.id(); }
 	long money(MinecraftServer server) { return Money.balance(server, id()); }
 	int count(Item item) { int n = 0; for (ItemStack s : p.getInventory()) if (s.is(item)) n += s.getCount(); return n; }
 
+	/** They press "Join": from here on Minecraft knows in which world they will stand. */
+	void knocks(MinecraftServer server) { task = new PrepareSpawnTask(server, new NameAndId(profile)); task.start(packet -> {}); }
+
 	/** Call it every tick until it is true. */
 	boolean joins(MinecraftServer server) {
-		if (task == null) { task = new PrepareSpawnTask(server, new NameAndId(profile)); task.start(packet -> {}); }
+		if (task == null) knocks(server);
+		// Minecraft would wait for the creatures of a closed world until the end of time, and everybody with it (seen 2026-12-27).
+		ServerLevel to = goesTo();
+		if (server.getLevel(to.dimension()) != to) throw new IllegalStateException(profile.name() + " joins " + to.dimension().identifier() + ", which is closed: the server would stand still forever");
 		if (!task.tick()) return false;
 		Connection connection = new Connection(PacketFlow.SERVERBOUND);
-		new EmbeddedChannel(connection);
+		channel = new EmbeddedChannel(connection);
+		// Their game has our mod, so it has said before joining what it understands.
+		((ChannelInfoHolder) connection).fabric_getPendingChannelsNames(ConnectionProtocol.PLAY).addAll(HEARS);
 		p = task.spawnPlayer(connection, CommonListenerCookie.createInitial(profile, false));
 		task.close();
 		task = null;
 		fresh = true;
 		return true;
+	}
+
+	private ServerLevel goesTo() {
+		try {
+			// Found by what they are: in the finished pack they have other names.
+			for (java.lang.reflect.Field state : PrepareSpawnTask.class.getDeclaredFields()) {
+				if (!state.getType().isInterface()) continue;
+				state.setAccessible(true);
+				Object step = state.get(task);
+				for (java.lang.reflect.Field level : step.getClass().getDeclaredFields()) if (level.getType() == ServerLevel.class) { level.setAccessible(true); return (ServerLevel) level.get(step); }
+			}
+			throw new IllegalStateException("Minecraft joins in another way now");
+		} catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
 	}
 
 	/** For somebody who joins for the first time. */
@@ -100,6 +137,7 @@ final class Friend {
 		}
 		if (!held && holds) in++;
 		held = holds;
+		hears();
 		p.hasChangedDimension();
 		p.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 		if (!fresh) {
@@ -113,6 +151,17 @@ final class Friend {
 		fresh = false;
 		if (!holds) home = everything();
 	}
+
+	/** Reads what has come over the connection and says that land has arrived, or the server would not send any more of it. */
+	private void hears() {
+		if (!listens) sent.clear();
+		channel.runPendingTasks();
+		for (Object o; (o = channel.readOutbound()) != null; ) if (o instanceof BundlePacket<?> b) b.subPackets().forEach(sent::add); else if (o instanceof Packet<?> one) {
+			sent.add(one);
+			if (one instanceof ClientboundChunkBatchFinishedPacket) p.connection.chunkSender.onChunkBatchReceivedByClient(64);
+		}
+	}
+	<T extends Packet<?>> List<T> got(Class<T> kind) { return sent.stream().filter(kind::isInstance).map(kind::cast).toList(); }
 
 	CompoundTag everything() {
 		TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, p.registryAccess());

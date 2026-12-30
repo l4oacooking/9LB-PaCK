@@ -1,0 +1,5 @@
+{
+	"fabric:load_conditions": [{ "condition": "fabric:all_mods_loaded", "values": ["mcwfurnitures"] }],
+	"type": "minecraft:block",
+	"pools": [{ "rolls": 1, "entries": [{ "type": "minecraft:item", "name": "mcwfurnitures:light_gray_chaise" }], "conditions": [{ "condition": "minecraft:survives_explosion" }] }]
+}

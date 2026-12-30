@@ -43,7 +43,7 @@ final class Fields {
 
 	static void init() { Registry.register(BuiltInRegistries.CHUNK_GENERATOR, Season.id("arena_copy"), CopyGenerator.CODEC); }
 
-	static boolean isArena(Level level) { return level.dimension() == WILD || level.dimension() == VOID; }
+	static boolean isArena(Level level) { return level.dimension() == WILD || level.dimension() == VOID || Mirror.is(level); }
 	static ServerLevel level(MinecraftServer server, Game.Field field) { return server.getLevel(field == Game.Field.WILD ? WILD : VOID); }
 
 	/** The corner block of the next free place; both numbers can be divided by 16. */
@@ -53,10 +53,13 @@ final class Fields {
 		return new BlockPos(FAR + n % ROW * APART, 0, n / ROW % ROW * APART);
 	}
 
-	/** Throws away the land of old matches. Only when the server starts, before anything of it is loaded, and only the folders of these two worlds. */
+	/** Throws away the land of old matches. Only when the server starts, before anything of it is loaded, and only the folders of these three worlds. */
 	static void clear(MinecraftServer server) {
-		for (ResourceKey<Level> key : new ResourceKey[] { WILD, VOID }) {
-			Path dir = DimensionType.getStorageFolder(key, server.getWorldPath(LevelResource.ROOT));
+		Path root = server.getWorldPath(LevelResource.ROOT);
+		for (ResourceKey<Level> key : new ResourceKey[] { WILD, VOID, Mirror.KEY }) {
+			Path dir = DimensionType.getStorageFolder(key, root);
+			// The copy of the world has the same land at the same place as the real one, so it is looked at twice that this is not the real one.
+			if (!dir.equals(root.resolve("dimensions").resolve(Season.ID).resolve(key.identifier().getPath())) || Files.isSymbolicLink(dir)) { Season.LOG.error("{} is not a folder of tournaments, nothing in it is touched", dir); continue; }
 			for (String part : new String[] { "region", "entities", "poi" }) try { delete(dir.resolve(part)); } catch (IOException e) { Season.LOG.warn("Could not throw away the land of old tournaments in {}", dir, e); }
 		}
 	}

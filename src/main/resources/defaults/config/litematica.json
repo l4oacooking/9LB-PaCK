@@ -1,0 +1,67 @@
+{
+	"Generic": {
+		"easyPlaceMode": false,
+		"easyPlaceVanillaReach": true
+	},
+	"Hotkeys": {
+		"openGuiMainMenu": {
+			"keys": "Z"
+		},
+		"addSelectionBox": {
+			"keys": "Z,A"
+		},
+		"layerModeNext": {
+			"keys": "Z,PAGE_UP"
+		},
+		"layerModePrevious": {
+			"keys": "Z,PAGE_DOWN"
+		},
+		"openGuiMaterialList": {
+			"keys": "Z,L"
+		},
+		"openGuiSchematicPlacements": {
+			"keys": "Z,P"
+		},
+		"openGuiSchematicVerifier": {
+			"keys": "Z,V"
+		},
+		"openGuiSelectionManager": {
+			"keys": "Z,S"
+		},
+		"openGuiSettings": {
+			"keys": "Z,C"
+		},
+		"pickBlockToggle": {
+			"keys": "Z,BUTTON_3"
+		},
+		"toggleAllRendering": {
+			"keys": "Z,R"
+		},
+		"toggleSchematicRendering": {
+			"keys": "Z,G"
+		},
+		"toolEnabledToggle": {
+			"keys": "Z,T"
+		},
+		"rerenderSchematic": {
+			"keys": "F3,Z"
+		},
+		"selectionModeCycle": {
+			"keys": "LEFT_CONTROL,Z"
+		},
+		"renderInfoOverlay": {
+			"keys": ""
+		},
+		"renderOverlayThroughBlocks": {
+			"keys": ""
+		}
+	},
+	"Visuals": {
+		"schematicOverlayRenderThroughBlocks": {
+			"enabled": false,
+			"hotkey": {
+				"keys": ""
+			}
+		}
+	}
+}

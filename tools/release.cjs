@@ -15,7 +15,7 @@ const root = path.join(__dirname, '..'), out = path.join(root, '.check/release')
 const run = (exe, a, o = {}) => { const r = cp.spawnSync(exe, a, { cwd: root, encoding: 'utf8', maxBuffer: 1e8, ...o }); if (r.status !== 0) throw Error([exe, ...a].join(' ') + '\n' + (r.stdout || '') + (r.stderr || r.error || '')); return (r.stdout || '').trim(); };
 const sha = f => crypto.createHash('sha512').update(fs.readFileSync(f)).digest('hex');
 const get = async (u, may) => { const r = await fetch(u, { headers: { 'User-Agent': 'modpack-builder' }, signal: AbortSignal.timeout(120000) }); if (!r.ok) { if (may && r.status === 404) return null; throw Error(u + ': ' + r.status); } return Buffer.from(await r.arrayBuffer()); };
-const JAR = require('./dev/jdk.cjs') + '/bin/jar';
+const JAR = require('./dev/jdk.cjs') + '/bin/jar', isMod = f => f.path.startsWith('mods/');
 const idOf = jar => { const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), '9lb-id-')); try { run(JAR, ['xf', path.resolve(jar), 'fabric.mod.json'], { cwd: dir }); return /"id"\s*:\s*"([^"]+)"/.exec(fs.readFileSync(path.join(dir, 'fabric.mod.json'), 'utf8'))[1]; } finally { fs.rmSync(dir, { recursive: true, force: true }); } };
 (async () => {
 	const props = at('gradle.properties'), before = fs.readFileSync(props, 'utf8'), old = /^version=(.+)$/m.exec(before)[1].trim(), n = old.split('.').map(Number);
@@ -44,23 +44,27 @@ const idOf = jar => { const dir = fs.mkdtempSync(path.join(require('os').tmpdir(
 	// The list the games ask for.
 	const listed = JSON.parse(fs.readFileSync(at('tools/pack/mods.json'), 'utf8')), store = at('.check/fetched'), base = url || `${PAGE}/download/v${version}/`;
 	fs.mkdirSync(store, { recursive: true });
-	const files = [season, groovebox].map(f => ({ name: path.basename(f), id: idOf(f), sha512: sha(f), size: fs.statSync(f).size, url: base + path.basename(f), who: 'all' }));
-	files.push(...await Promise.all(listed.files.map(async f => {
+	const fetched = async f => {
 		const name = path.basename(f.path), have = path.join(store, name);
 		if (!fs.existsSync(have) || sha(have) !== f.hashes.sha512) fs.writeFileSync(have, await get(f.downloads[0]));
 		if (sha(have) !== f.hashes.sha512) throw Error(name + ' arrived damaged');
-		return { name, id: idOf(have), sha512: f.hashes.sha512, size: f.fileSize, url: f.downloads[0], who: f.who };
-	})));
-	const now = new Set(files.map(f => f.name)), gone = [...new Set([...prev.gone, ...prev.files.map(f => f.name)])].filter(f => !now.has(f));
-	fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ version, minecraft: listed.minecraft, loader: listed.loader, news, gone, files }, null, '\t') + '\n');
-	console.log(`pack.json: ${files.length} mods, ${gone.length} old ones`);
+		return { name, ...(isMod(f) ? { id: idOf(have) } : { needs: f.needs }), sha512: f.hashes.sha512, size: f.fileSize, url: f.downloads[0], who: f.who };
+	};
+	const files = [season, groovebox].map(f => ({ name: path.basename(f), id: idOf(f), sha512: sha(f), size: fs.statSync(f).size, url: base + path.basename(f), who: 'all' }));
+	files.push(...await Promise.all(listed.files.filter(isMod).map(fetched)));
+	// A list of their own: games with 0.3.0 or older refuse the whole pack.json if anything but a mod is among the files. They get the mods, and at the start after that the new game fetches the rest.
+	const resourcepacks = await Promise.all(listed.files.filter(f => !isMod(f)).map(fetched));
+	const left = (list, before = [], were = []) => { const now = new Set(list.map(f => f.name)); return [...new Set([...before, ...were.map(f => f.name)])].filter(f => !now.has(f)); };
+	const gone = left(files, prev.gone, prev.files), resourcepacksGone = left(resourcepacks, prev.resourcepacksGone, prev.resourcepacks);
+	fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ version, minecraft: listed.minecraft, loader: listed.loader, news, gone, files, resourcepacksGone, resourcepacks }, null, '\t') + '\n');
+	console.log(`pack.json: ${files.length} mods, ${gone.length} old ones, ${resourcepacks.length} resource packs`);
 	if (dry) { console.log('only a try, nothing uploaded: ' + out); return; }
 
 	done = true;
 	// On the user's PC gh knows several accounts; this one is meant. Elsewhere the one that is signed in.
 	const t = cp.spawnSync('gh', ['auth', 'token', '--user', REPO.split('/')[0]], { encoding: 'utf8' }), env = { ...process.env, ...(t.status === 0 ? { GH_TOKEN: t.stdout.trim() } : {}) };
 	run('git', ['add', '-A']);
-	run('git', ['commit', '-m', `Version ${version}`, '-m', news.map(s => '- ' + s).join('\n')]);
+	run('git', ['commit', '-m', `Version ${version}`, '-m', news.map(s => '- ' + s).join('\n'), '-m', 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>']);
 	run('git', ['push', 'origin', 'HEAD'], { env });
 	const notes = `${news.map(s => '- ' + s).join('\n')}\n\n**You have the pack already?** Just start the game, it updates itself.\n\n**New here?** Download \`Install-9LB-PaCK.zip\` below, open it and double-click the file inside. It works for Lunar Client and for the normal Minecraft Launcher (Windows). For other launchers import \`9LB-PaCK.mrpack\`.`;
 	console.log(run('gh', ['release', 'create', 'v' + version, '--repo', REPO, '--target', run('git', ['rev-parse', 'HEAD']), '--title', '9LB PaCK ' + version, '--notes', notes, ...['Install-9LB-PaCK.zip', '9LB-PaCK-for-Lunar.mrpack', '9LB-PaCK.mrpack', 'season.jar', 'groovebox.jar', 'pack.json'].map(f => path.join(out, f))], { env }));

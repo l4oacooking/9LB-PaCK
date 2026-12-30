@@ -6,7 +6,10 @@ import java.util.Set;
 
 /** Who is who in a manhunt, and when it is over. */
 public final class Hunt<P> {
-	public static final int HEAD_START = 60 * 20, HUNT = 12 * 60 * 20;
+	/** How long the runner has to stay alive, and the most that is added because the hunters have to get there first. */
+	public static final int HUNT = 12 * 60 * 20, WAY = 6 * 60 * 20;
+	/** The runner stays so close to where the hunt began, and hunters who are much too far away are put nearer. */
+	public static final int WALL = 300, FAR = 2000, NEARER = 1000;
 	/** How long a hunter who fell waits at the start. */
 	public static final int BREATH = 15 * 20;
 
@@ -23,11 +26,11 @@ public final class Hunt<P> {
 	public boolean runs(P p) { return runners.contains(p); }
 	public boolean hunts(P p) { return hunters.contains(p); }
 
-	/** The hunters are let go after the head start. */
-	public static boolean on(int time) { return time >= HEAD_START; }
+	/** When the time is up, if the nearest hunter is so many blocks away at first: what they walk there does not count. */
+	public static int ends(double blocks) { return HUNT + (int) Math.min(WAY, blocks / 4.3 * 20); }
 
-	/** Only hunters and runners can hurt each other, and nobody during the head start. */
-	public boolean mayHurt(P a, P b, int time) { return on(time) && (runs(a) && hunts(b) || hunts(a) && runs(b)); }
+	/** Only hunters and runners can hurt each other. */
+	public boolean mayHurt(P a, P b) { return runs(a) && hunts(b) || hunts(a) && runs(b); }
 
 	/** A runner died or left. */
 	public void gone(P p) { runners.remove(p); hunters.remove(p); }

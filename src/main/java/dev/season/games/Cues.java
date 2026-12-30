@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Small things all five games need. */
+/** Small things all games need. */
 final class Cues {
 	private static final Identifier OFF_THE_BAR = Season.id("games_off_the_bar");
 

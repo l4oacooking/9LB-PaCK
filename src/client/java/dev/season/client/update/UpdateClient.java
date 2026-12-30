@@ -15,7 +15,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.api.ClientModInitializer;
@@ -30,10 +32,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.server.packs.repository.PackRepository;
 
 /**
  * Looks for a new version of the pack at every start (the user's wish of 2026-12-27: no more files sent to friends).
  * It is fetched while the player is in the menu, a window says what is new, and it goes in as soon as the game is closed.
+ * A resource pack that was not here before comes without a window and is switched on, once. New players get theirs that way, too.
  * Whoever puts a file called {@code no-updates.txt} into the game folder is left alone.
  */
 public final class UpdateClient implements ClientModInitializer {
@@ -45,7 +49,8 @@ public final class UpdateClient implements ClientModInitializer {
 	/** What the window shows. {@code byHand}: why it cannot be done without the player, or empty. */
 	record Ready(Pack pack, String byHand) {}
 	private static volatile Ready ready;
-	private static volatile Path mods;
+	private static volatile Path mods, resources;
+	private static final CompletableFuture<Path> RESOURCES = new CompletableFuture<>();
 	private static Path work;
 	private static boolean shown;
 	private static final AtomicBoolean STARTED = new AtomicBoolean();
@@ -59,6 +64,7 @@ public final class UpdateClient implements ClientModInitializer {
 		t.setDaemon(true);
 		t.setPriority(Thread.MIN_PRIORITY);
 		t.start();
+		ClientLifecycleEvents.CLIENT_STARTED.register(mc -> RESOURCES.complete(mc.getResourcePackDirectory().toAbsolutePath().normalize()));
 		ClientTickEvents.END_CLIENT_TICK.register(UpdateClient::tick);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> hand());
 		// Some launchers end the game in other ways.
@@ -79,9 +85,26 @@ public final class UpdateClient implements ClientModInitializer {
 		if (folder == null) { if (newer) ready = new Ready(pack, "The mods folder was not found."); return; }
 		// Lunar leaves this folder in every game folder it uses.
 		boolean lunar = Files.isDirectory(FabricLoader.getInstance().getGameDir().resolve(".ichor")) || folder.toString().contains(".lunarclient");
-		Pack.Plan plan = pack.plan(mine, lunar, Pack.look(folder));
+		Path pictures = RESOURCES.get();
+		Set<String> brought = brought();
+		Pack.Plan plan = pack.plan(mine, lunar, Pack.look(folder)), look = pack.resources(mine, lunar, pack.lookAtResources(pictures), brought);
+		// What is in use can only be changed after the game has closed, together with the mods.
+		List<Pack.Entry> first = look.get().stream().filter(e -> !Files.exists(pictures.resolve(e.name()))).toList();
+		plan = new Pack.Plan(both(plan.get(), look.get().stream().filter(e -> !first.contains(e)).toList()), both(plan.out(), look.out()));
 		Files.deleteIfExists(work.resolve("plan.txt"));
-		if (plan.nothing()) return;
+		if (!plan.nothing()) prepare(pack, plan, folder, pictures);
+		for (Pack.Entry e : first) {
+			get(e, Files.createDirectories(work.resolve("new")).resolve(e.name()));
+			Files.move(work.resolve("new").resolve(e.name()), pictures.resolve(e.name()));
+			Season.LOG.info("{} is here", e.name());
+		}
+		for (Pack.Entry e : pack.resources()) if (e.isFor(lunar) && !brought.contains(e.name()) && FabricLoader.getInstance().isModLoaded(e.id()) && Files.exists(pictures.resolve(e.name()))) Minecraft.getInstance().execute(() -> switchOn(e.name()));
+	}
+
+	private static <T> List<T> both(List<T> a, List<T> b) { List<T> all = new ArrayList<>(a); all.addAll(b); return all; }
+
+	/** Fetches what is new and writes down what {@code Swap} has to do. */
+	private static void prepare(Pack pack, Pack.Plan plan, Path folder, Path pictures) throws Exception {
 		if (Files.exists(work.resolve("failed.txt")) && Files.size(work.resolve("failed.txt")) >= 2) { ready = new Ready(pack, "It could not be put in place by itself."); return; }
 		Path wait = Files.createDirectories(work.resolve("new"));
 		List<String> lines = new ArrayList<>();
@@ -93,9 +116,41 @@ public final class UpdateClient implements ClientModInitializer {
 		// What an earlier version left waiting.
 		try (DirectoryStream<Path> s = Files.newDirectoryStream(wait)) { for (Path p : s) if (plan.get().stream().noneMatch(e -> e.name().equals(p.getFileName().toString()))) Files.deleteIfExists(p); }
 		Files.write(work.resolve("plan.txt"), lines);
+		resources = pictures;
 		mods = folder;
 		Season.LOG.info("Version {} is here: {} files, {} go", pack.version(), plan.get().size(), plan.out().size());
 		ready = new Ready(pack, "");
+	}
+
+	/** Names of the resource packs that were switched on here before. */
+	private static Set<String> brought() throws IOException {
+		Path note = work.resolve("resourcepacks.txt");
+		return Files.exists(note) ? new LinkedHashSet<>(Files.readAllLines(note)) : new LinkedHashSet<>();
+	}
+
+	/** Minecraft writes it into options.txt itself. Only the first time: whoever switches it off or takes the file away later is left alone. */
+	private static void switchOn(String name) {
+		Minecraft mc = Minecraft.getInstance();
+		// It loads all pictures again, which must not happen while somebody plays. The next start does it.
+		if (mc.level != null) return;
+		try {
+			PackRepository all = mc.getResourcePackRepository();
+			all.reload();
+			String id = "file/" + name;
+			List<String> on = new ArrayList<>(all.getSelectedIds());
+			if (!on.contains(id)) {
+				// Below the player's own ones, so that theirs win.
+				int own = 0;
+				while (own < on.size() && !on.get(own).startsWith("file/")) own++;
+				on.add(own, id);
+				all.setSelected(on);
+				if (!all.getSelectedIds().contains(id)) { Season.LOG.warn("Minecraft cannot read {}", name); return; }
+				mc.options.updateResourcePacks(all);
+			}
+			Set<String> brought = brought();
+			brought.add(name);
+			Files.write(Files.createDirectories(work).resolve("resourcepacks.txt"), brought);
+		} catch (IOException e) { Season.LOG.warn("{} was switched on, but not noted", name, e); }
 	}
 
 	/** The folder this mod was loaded from. */
@@ -166,7 +221,7 @@ public final class UpdateClient implements ClientModInitializer {
 			try (InputStream in = UpdateClient.class.getResourceAsStream("/dev/season/update/Swap.class")) { Files.write(cls, in.readAllBytes()); }
 			Path bin = Path.of(System.getProperty("java.home"), "bin"), java = bin.resolve("javaw.exe");
 			if (!Files.exists(java)) java = bin.resolve(Files.exists(bin.resolve("java.exe")) ? "java.exe" : "java");
-			new ProcessBuilder(java.toString(), "-Xmx64m", "-XX:+UseSerialGC", "-cp", run.toString(), "dev.season.update.Swap", "" + ProcessHandle.current().pid(), to.toString(), work.toString())
+			new ProcessBuilder(java.toString(), "-Xmx64m", "-XX:+UseSerialGC", "-cp", run.toString(), "dev.season.update.Swap", "" + ProcessHandle.current().pid(), to.toString(), resources.toString(), work.toString())
 				.directory(work.toFile()).redirectErrorStream(true).redirectOutput(work.resolve("last.txt").toFile()).start();
 		} catch (Exception e) { Season.LOG.warn("The new version stays outside until next time", e); }
 	}

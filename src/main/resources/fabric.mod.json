@@ -10,6 +10,7 @@
 	"description": "Money, a bank, shops, workers, secret missions, tournaments, concerts and more for a survival server with friends.",
 	"environment": "*",
 	"entrypoints": {
+		"preLaunch": ["dev.season.update.Defaults"],
 		"main": [
 			"dev.season.Season",
 			"dev.season.update.SameVersion",
@@ -29,7 +30,7 @@
 		"client": [
 			"dev.season.client.SeasonClient",
 			"dev.season.client.look.StartScreen",
-			"dev.season.client.look.Borderless",
+			"dev.season.client.look.Borderless", "dev.season.client.look.Emotes",
 			"dev.season.client.update.UpdateClient",
 			"dev.season.client.arena.ArenaClient",
 			"dev.season.client.bank.BankClient",

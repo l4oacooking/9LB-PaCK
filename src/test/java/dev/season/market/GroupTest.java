@@ -59,6 +59,15 @@ class GroupTest {
 		assertEquals(Optional.empty(), Group.of("season:market_display"));
 	}
 
+	/** The furniture mods of the pack: selling a chair needs the same licence as selling a bed. */
+	@Test void furnitureOfOtherModsNeedsALicence() {
+		for (String s : new String[] { "mcwfurnitures:oak_chair", "mcwfurnitures:stripped_oak_glass_table", "mcwfurnitures:cyan_couch", "mcwfurnitures:cabinet_door", "mcwlights:iron_chandelier", "mcwlights:white_paper_lamp", "mcwlights:oak_tiki_torch",
+			"mcwwindows:red_curtain", "mcwwindows:oak_curtain_rod", "mcwwindows:oak_blinds", "mcwwindows:oak_louvered_shutter", "beautify:lamp_candelabra_red", "beautify:bookstack", "beautify:oak_blinds" }) assertEquals(Optional.of(LIGHTS), Group.of(s), s);
+		for (String s : new String[] { "mcwwindows:oak_window", "mcwwindows:red_mosaic_glass_pane", "mcwwindows:oak_plank_parapet", "mcwwindows:window_base" }) assertEquals(Optional.of(GLASS), Group.of(s), s);
+		for (String s : new String[] { "beautify:hanging_pot", "beautify:oak_trellis", "beautify:rope", "beautify:oak_picture_frame" }) assertEquals(Optional.of(PLANTS), Group.of(s), s);
+		for (String s : new String[] { "mcwfurnitures:", "mcwfurnitures", "other_mod:oak_chair" }) assertEquals(Optional.empty(), Group.of(s), s);
+	}
+
 	@Test void everyGroupShowsThingsOfItsOwn() {
 		for (Group g : Group.values()) {
 			assertFalse(g.examples.isEmpty());

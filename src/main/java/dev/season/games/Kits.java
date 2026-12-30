@@ -51,23 +51,12 @@ public final class Kits {
 
 	private static void wear(ServerPlayer p, EquipmentSlot slot, Item item) { p.setItemSlot(slot, new ItemStack(item)); }
 
-	/** Tools to get away with or to follow: enough to dig, bridge and fight, the same for both sides, and two apples more for the one everybody is after. */
-	static void hunt(Match m, ServerPlayer p, boolean runner) {
-		for (Item i : new Item[] {Items.STONE_SWORD, Items.STONE_PICKAXE, Items.STONE_AXE, Items.STONE_SHOVEL}) m.give(p, of(i, 1));
-		m.give(p, of(Items.COBBLESTONE, 48));
-		m.give(p, of(Items.BREAD, 12));
-		m.give(p, of(Items.TORCH, 12));
-		m.give(p, of(Items.OAK_BOAT, 1));
-		if (runner) m.give(p, of(Items.GOLDEN_APPLE, 2));
-		p.setItemSlot(EquipmentSlot.OFFHAND, of(Items.SHIELD, 1));
-		p.setItemSlot(EquipmentSlot.CHEST, named(leather(Items.LEATHER_CHESTPLATE, runner ? 0x3f7fb0 : 0xa83224), runner ? "Runner's jacket" : "Hunter's jacket"));
-	}
-
-	static void race(Match m, ServerPlayer p, boolean trees) {
-		m.give(p, of(Games.LIST, 1));
+	/** @param logs wood for land without trees */
+	static void race(Match m, ServerPlayer p, Item list, int logs) {
+		m.give(p, of(list, 1));
 		for (Item i : new Item[] {Items.STONE_PICKAXE, Items.STONE_AXE, Items.STONE_SHOVEL}) m.give(p, of(i, 1));
 		m.give(p, of(Items.BREAD, 10));
-		if (!trees) m.give(p, of(Items.OAK_LOG, 24));
+		if (logs > 0) m.give(p, of(Items.OAK_LOG, logs));
 	}
 
 	static void waves(Match m, ServerPlayer p) {

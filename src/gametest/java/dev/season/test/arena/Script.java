@@ -3,6 +3,7 @@ package dev.season.test.arena;
 import dev.season.Season;
 import dev.season.api.Money;
 import dev.season.arena.Arena;
+import dev.season.arena.Mirror;
 import dev.season.arena.Tournament;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -120,12 +121,25 @@ final class Script {
 	/** The first one starts it, the others say yes. Goes on when everybody is inside and waits for the countdown. */
 	Script play(String game, boolean own, long fee, Friend... all) {
 		run(() -> {
-			String why = Arena.start(all[0].p, game, own, false, fee);
+			String why = Arena.start(all[0].p, game, own, fee);
 			check(why.isEmpty(), "cannot start: " + why);
 			for (Friend f : all) if (f != all[0]) Arena.press(f.p, dev.season.arena.Talk.Click.JOIN, f.id());
 		});
-		return until("everybody is inside", 12_000, () -> phaseIs(Tournament.Phase.COUNTDOWN)).run(() -> { for (Friend f : all) check(Arena.holds(f.p), f.profile.name() + " is not inside"); });
+		return until("everybody is inside", 12_000, () -> phaseIs(Tournament.Phase.COUNTDOWN)).run(() -> {
+			for (Friend f : all) check(Arena.holds(f.p), f.profile.name() + " is not inside");
+			// Whoever goes in is told by Minecraft at once where the border is, so it has to be right by now.
+			Tournament now = Arena.running();
+			var border = now.level().getWorldBorder();
+			check(border.getSize() == now.radius() * 2 && Math.abs(border.getCenterX() - now.center().getX()) < 1 && Math.abs(border.getCenterZ() - now.center().getZ()) < 1, "the border is not around the land: " + border.getCenterX() + ", " + border.getCenterZ() + ", size " + border.getSize());
+		});
 	}
+	/** The same for a game right where everybody is: nobody has to answer, it is announced five minutes before, and there is no countdown inside. */
+	Script playHere(String game, Friend... all) { return run(() -> { String why = Arena.start(all[0].p, game, true, 0); check(why.isEmpty(), "cannot start: " + why); }).startsHere(all); }
+	Script startsHere(Friend... all) {
+		return until("everybody is in the copy of the world", 60_000, () -> phaseIs(Tournament.Phase.PLAY)).run(() -> { for (Friend f : all) check(Arena.holds(f.p) && Mirror.is(f.p.level()), f.profile.name() + " is not in the copy of the world"); });
+	}
+	/** People see and move something around them, as on every real server. The server for tests has no such distance. */
+	Script sees() { return run(() -> { server.getPlayerList().setViewDistance(6); server.getPlayerList().setSimulationDistance(5); }); }
 	Script starts() { return until("it starts", 400, () -> phaseIs(Tournament.Phase.PLAY)); }
 	/** One tick more, because whoever came home is looked at after the steps of this tick. */
 	Script ends() { return until("it is over", 600, () -> Arena.running() == null).idle(1); }

@@ -5,12 +5,14 @@ import dev.season.Season;
 import dev.season.api.Apps;
 import dev.season.api.Away;
 import dev.season.api.Clock;
+import dev.season.api.Furniture;
 import dev.season.api.Money;
 import dev.season.api.Net;
 import dev.season.api.Notify;
 import dev.season.api.Players;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -19,9 +21,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -51,6 +55,7 @@ import net.minecraft.world.item.FireChargeItem;
 import net.minecraft.world.item.FlintAndSteelItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
@@ -71,7 +76,7 @@ public final class Arena implements ModInitializer {
 
 	private static Vault<CompoundTag> vault;
 	private static Lobby lobby;
-	private static Place place;
+	private static Land place;
 	private static Tournament now;
 	/** Whose pockets are being emptied right now. What does not fit must wait until they are back. */
 	private static final Set<UUID> entering = new HashSet<>();
@@ -82,10 +87,15 @@ public final class Arena implements ModInitializer {
 	/** The whole world is saved for everybody who comes to watch, so nobody can do that all the time. */
 	private static final int LOOK_AGAIN = 10 * 20;
 	private static boolean changed;
+	private static final int SAVE_AHEAD = 8 * 20;
+	/** For a game right where everybody is: who knows that it comes, and where those stood who were told that they will be hunted. */
+	private static final Set<UUID> told = new HashSet<>();
+	private static final Map<UUID, Body.Spot> homes = new HashMap<>();
 
 	@Override public void onInitialize() {
 		Body.init();
 		Fields.init();
+		Wings.init();
 		Talk.init();
 		Games.add(new LastAlive());
 		Games.add(new HungerGames());
@@ -97,7 +107,8 @@ public final class Arena implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STARTING.register(Fields::clear);
 		ServerLifecycleEvents.SERVER_STARTED.register(Arena::open);
 		ServerLifecycleEvents.SERVER_STOPPING.register(Arena::stop);
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> { Herald.hide(); vault = null; lobby = null; place = null; now = null; arrived.clear(); looked.clear(); CopyGenerator.PIECES.clear(); });
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> { Herald.hide(); vault = null; lobby = null; place = null; now = null; arrived.clear(); looked.clear(); told.clear(); homes.clear(); CopyGenerator.PIECES.clear(); Mirror.forget(); Hop.clear(); Wings.clear(); });
+		ServerChunkEvents.CHUNK_LOAD.register(Mirror::loaded);
 		ServerTickEvents.END_SERVER_TICK.register(Arena::tick);
 		ServerPlayerEvents.JOIN.register(Arena::joined);
 		// Everything is given back before the player is saved for the last time, so their file never holds the copies.
@@ -139,8 +150,10 @@ public final class Arena implements ModInitializer {
 	private static void left(ServerPlayer p) {
 		arrived.remove(p.getUUID());
 		looked.remove(p.getUUID());
+		Wings.left(p);
 		if (now != null) now.leave(p);
 		bringHome(p);
+		Hop.left(p.getUUID());
 		if (lobby != null) lobby.gone(p.getUUID());
 		changed = true;
 	}
@@ -158,7 +171,7 @@ public final class Arena implements ModInitializer {
 			|| r.registrationInfo(k).map(i -> i.lifecycle() == Lifecycle.stable()).orElse(false));
 	}
 
-	/** In one of the two worlds for tournaments. */
+	/** In one of the worlds for tournaments. */
 	public static boolean isInside(net.minecraft.world.entity.Entity e) { return Fields.isArena(e.level()); }
 
 	/** Everything half-held goes into the pockets; until {@link #take} is over they count as away. */
@@ -167,14 +180,19 @@ public final class Arena implements ModInitializer {
 		try { new Body(p).pocket(); } finally { entering.remove(p.getUUID()); }
 	}
 
+	/** Everything onto the disk at once. For tests. */
+	public static void saveNow(MinecraftServer server) { server.saveEverything(true, true, false); }
 	static void saveWorld(MinecraftServer server) {
 		server.saveEverything(true, false, false);
 		server.overworld().getDataStorage().saveAndJoin();
 	}
 
-	/** The way in. False, and nothing has changed, if their things could not be kept. */
-	static boolean take(ServerPlayer p, UnaryOperator<CompoundTag> dress) {
-		Body body = new Body(p);
+	/** Where this player comes back to, or null if they are at home. */
+	static Body.Spot homeOf(MinecraftServer server, UUID who) { return Body.Spot.of(server, vault.all(who)); }
+
+	/** The way in. False, and nothing has changed, if their things could not be kept. @param home where they come back to, or null for where they are now */
+	static boolean take(ServerPlayer p, Body.Spot home, UnaryOperator<CompoundTag> dress) {
+		Body body = new Body(p, home);
 		try {
 			Body.lookAway(p);
 			vault.take(body, dress);
@@ -229,10 +247,12 @@ public final class Arena implements ModInitializer {
 			if (now.phase() != before) changed = true;
 			if (now.phase() == Tournament.Phase.OVER) now = null;
 		}
-		if (lobby != null && lobby.byItself()) Herald.show(server, lobby.game.title(), lobby.left()); else Herald.hide();
+		Mirror.tick(server);
+		Wings.tick(server);
+		if (lobby != null && lobby.announced()) Herald.show(server, lobby.game.title(), lobby.left()); else Herald.hide();
 		boolean waiting = now != null && !now.started();
 		// During five minutes the clocks of the players would run away from this one.
-		if (changed || waiting && server.getTickCount() % 20 == 0 || lobby != null && lobby.byItself() && server.getTickCount() % 200 == 0) {
+		if (changed || waiting && server.getTickCount() % 20 == 0 || lobby != null && lobby.announced() && server.getTickCount() % 200 == 0) {
 			changed = false;
 			for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) Net.send(p, call(p));
 			for (ServerPlayer p : Apps.viewers(server, APP)) show(p);
@@ -246,7 +266,10 @@ public final class Arena implements ModInitializer {
 		try {
 			// A game that starts by itself is announced long before; its land is only made in the last minute.
 			if (place == null && lobby.left() <= Surprise.LAST_CALL) {
-				place = land(server, game, lobby.field);
+				// The copy of the match before is being thrown away. Until then the clock stands still.
+				if (lobby.here() && Mirror.busy()) return;
+				place = lobby.here() ? new Here(server, game, Arena::playing, Arena::hunted) : land(server, game, lobby.field);
+				if (lobby.here()) for (UUID who : lobby.in()) remind(Players.online(server, who));
 				Herald.say(server, Surprise.lastCall(game.title(), lobby.in().size(), game.minPlayers()));
 				changed = true;
 			}
@@ -256,12 +279,71 @@ public final class Arena implements ModInitializer {
 			call_off(server, "The land for it could not be made.");
 			return;
 		}
-		switch (lobby.tick(online(server))) {
+		int left = lobby.left();
+		// Everything is written down at the start. What can be written before does not hold anybody up then.
+		if (lobby.here() && left == SAVE_AHEAD) server.saveEverything(true, false, false);
+		Lobby.Now next = lobby.tick(online(server));
+		if (lobby.here()) {
+			if (lobby.left() > left) {
+				// Somebody else is hunted now, and they have five minutes, too.
+				Herald.say(server, Surprise.again(game.title()));
+				if (place != null) { place.close(); place = null; }
+			}
+			tell(server);
+		}
+		switch (next) {
 			case WAIT -> {}
-			case GO -> { now = new Tournament(server, lobby, place); lobby = null; place = null; changed = true; }
+			case GO -> {
+				if (place instanceof Here h) h.hurry = true;
+				now = new Tournament(server, lobby, place, homes);
+				lobby = null;
+				place = null;
+				told.clear();
+				homes.clear();
+				changed = true;
+			}
 			case NOBODY -> call_off(server, lobby.byItself() ? "Too few wanted to play. See you at the next one!" : "Not enough players this time.");
 			case WITHDRAWN -> call_off(server, Players.name(server, lobby.starter) + ", who started it, is not coming.");
 		}
+	}
+
+	/** Who plays the game that is announced or getting ready, and whom the others are after. */
+	private static Collection<UUID> playing() { return lobby != null ? lobby.in() : now != null ? now.planned() : List.of(); }
+	private static Collection<UUID> hunted() { return lobby != null ? lobby.drawn() : now != null ? now.hunted() : List.of(); }
+
+	/** This player must not fly now. */
+	static boolean staysDown(ServerPlayer p) {
+		if (now != null) return now.game.noFlying() && (now.has(p.getUUID()) || !now.started() && now.hunted().contains(p.getUUID()));
+		return lobby != null && lobby.game.noFlying() && lobby.drawn().contains(p.getUUID());
+	}
+
+	/** A game right where everybody is has been announced: everybody who plays is told once, also who comes later, and whoever is hunted at once. */
+	private static void tell(MinecraftServer server) {
+		homes.keySet().retainAll(lobby.drawn());
+		// Whoever was gone or did not want to hears it again.
+		told.retainAll(lobby.in());
+		for (UUID who : lobby.in()) {
+			boolean drawn = lobby.drawn().contains(who);
+			ServerPlayer p = Players.online(server, who);
+			if (p == null || (drawn ? homes.containsKey(who) : !told.add(who))) continue;
+			if (drawn) { Body.Spot ground = Here.landing(p); homes.put(who, ground == null ? Body.Spot.of(p) : ground); told.add(who); }
+			Game.Warning w = lobby.game.warning(drawn, Surprise.in(lobby.left()));
+			Net.send(p, new Talk.Title(w.title(), w.below()));
+			String note = note(p);
+			Notify.send(p, APP, lobby.game.title(), w.title() + (w.title().endsWith("!") ? " " : ". ") + w.below() + "." + (note.isEmpty() ? "" : " " + note));
+			changed = true;
+		}
+	}
+	/** What only this player has to know before a game right where everybody is, or nothing. */
+	private static String note(ServerPlayer p) {
+		Game game = lobby != null ? lobby.game : now.game;
+		return (p.level() == p.level().getServer().overworld() ? "" : "You are not in the Overworld, so you start near the spawn point. ") + (game.noFlying() && Wings.wears(p) ? Wings.CHESTPLATE : "");
+	}
+	/** Once more in the last minute, for those who still have to do something. */
+	private static void remind(ServerPlayer p) {
+		if (p == null) return;
+		String note = note(p);
+		if (!note.isEmpty()) Notify.send(p, APP, lobby.game.title(), note.strip());
 	}
 
 	private static Place land(MinecraftServer server, Game game, Game.Field field) { return new Place(server, field, Math.clamp(game.radius(server.getPlayerList().getPlayerCount()), 8, 400)); }
@@ -269,8 +351,8 @@ public final class Arena implements ModInitializer {
 	private static void call_off(MinecraftServer server, String why) {
 		Lobby was = lobby;
 		forget(server);
-		if (was.byItself()) { Herald.say(server, was.game.title() + " is off this time. " + why); return; }
-		for (UUID who : was.in()) if (was.cost == 0 || !who.equals(was.starter)) Notify.send(server, who, APP, was.game.title(), why + (was.fee > 0 ? " Nobody has paid anything." : ""));
+		if (was.announced()) Herald.say(server, was.game.title() + " is off this time. " + why);
+		else for (UUID who : was.in()) if (was.cost == 0 || !who.equals(was.starter)) Notify.send(server, who, APP, was.game.title(), why + (was.fee > 0 ? " Nobody has paid anything." : ""));
 		// Also if they have left: they want to know where their money is.
 		if (was.cost > 0) Notify.send(server, was.starter, APP, was.game.title(), why + " You have your " + Money.text(was.cost) + " back.");
 	}
@@ -280,6 +362,8 @@ public final class Arena implements ModInitializer {
 		if (place != null) place.close();
 		lobby = null;
 		place = null;
+		told.clear();
+		homes.clear();
 		Records.refundAll(server);
 		changed = true;
 	}
@@ -289,14 +373,18 @@ public final class Arena implements ModInitializer {
 		lobby = Lobby.byItself(game);
 		changed = true;
 		Herald.say(server, Surprise.first(game.title()));
-		Notify.all(server, APP, game.title(), "It starts by itself in 5 minutes and costs nothing. Say here whether you play.");
+		if (lobby.here()) { lobby.begin(online(server)); tell(server); }
+		else Notify.all(server, APP, game.title(), "It starts by itself in 5 minutes and costs nothing. Say here whether you play.");
 	}
 
 	/** Somebody pressed "Start". Returns why it does not work, or nothing. */
-	public static String start(ServerPlayer p, String id, boolean own, boolean copy, long fee) {
+	public static String start(ServerPlayer p, String id, boolean own, long fee) { return start(p, id, own, 0, fee); }
+	/** @param chosen see {@link Game#with} */
+	public static String start(ServerPlayer p, String id, boolean own, int chosen, long fee) {
 		MinecraftServer server = p.level().getServer();
-		Game game = Games.get(id);
-		if (vault == null || game == null) return "There is no such game.";
+		Game kind = Games.get(id);
+		if (vault == null || kind == null) return "There is no such game.";
+		Game game = kind.with(chosen & (1 << kind.choices().size()) - 1);
 		if (now != null || lobby != null && !lobby.byItself()) return "There is a tournament already. Wait until it is over.";
 		if (lobby != null) {
 			String why = Surprise.whyNot(lobby.game.title(), lobby.left(), lobby.in().size(), lobby.game.minPlayers(), game.cost() > 0);
@@ -308,24 +396,33 @@ public final class Arena implements ModInitializer {
 		if (online < game.minPlayers()) return "This needs " + game.minPlayers() + " players. " + (online == 1 ? "Only you are" : "Only " + online + " are") + " here.";
 		long cost = game.cost();
 		if (!Money.has(server, p.getUUID(), cost)) return "It costs " + Money.text(cost) + " to start this, and you have " + Money.text(Money.balance(server, p.getUUID())) + ".";
+		boolean here = game.field() == Game.Field.HERE;
+		// Everybody is in it without a word, so nobody pays for it either.
+		if (here && fee != 0) return "There is no fee in this game, because everybody is in it.";
 		if (fee < 0 || !Money.has(server, p.getUUID(), fee)) return "The fee cannot be more than you have yourself.";
 		if (!Money.has(server, p.getUUID(), cost + fee)) return "You need " + Money.text(cost + fee) + ": " + Money.text(cost) + " to start it and the fee.";
 		boolean items = game.items() == Game.Items.CHOICE ? own : game.items() == Game.Items.OWN;
-		Game.Field field = game instanceof Anywhere ? copy ? Game.Field.SPAWN_COPY : Game.Field.WILD : game.field();
-		Place land;
-		try { land = land(server, game, field); }
+		Place land = null;
+		// The copy of the world is only made in the last minute.
+		if (!here) try { land = land(server, game, game.field()); }
 		catch (RuntimeException e) { Season.LOG.error("There is no land for the tournament", e); return "The world for tournaments is missing on this server."; }
 		// The last thing that can go wrong. From here on the money is in the pot, and every way out of it is in Records.
-		if (!Records.payCost(server, p.getUUID(), cost, game.title())) { land.close(); return "You do not have the " + Money.text(cost) + " any more."; }
+		if (!Records.payCost(server, p.getUUID(), cost, game.title())) { if (land != null) land.close(); return "You do not have the " + Money.text(cost) + " any more."; }
 		String name = p.getGameProfile().name();
 		if (lobby != null) {
 			Herald.putOff(server, lobby.game);
 			Herald.say(server, Surprise.putOffFor(lobby.game.title(), name, game.title()));
 		}
 		place = land;
-		lobby = new Lobby(game, p.getUUID(), field, items, fee);
-		for (ServerPlayer o : List.copyOf(server.getPlayerList().getPlayers())) if (o != p) Notify.send(o, APP, game.title(), name + " starts a tournament" + (cost == 0 ? "" : " and puts " + Money.text(cost) + " into the pot") + ". " + (fee == 0 ? "It costs you nothing." : "The fee is " + Money.text(fee) + "."));
+		lobby = new Lobby(game, p.getUUID(), game.field(), items, fee);
 		changed = true;
+		if (here) {
+			Herald.say(server, Surprise.first(game.title(), name));
+			lobby.begin(online(server));
+			tell(server);
+			return "";
+		}
+		for (ServerPlayer o : List.copyOf(server.getPlayerList().getPlayers())) if (o != p) Notify.send(o, APP, game.title(), name + " starts a tournament" + (cost == 0 ? "" : " and puts " + Money.text(cost) + " into the pot") + ". " + (fee == 0 ? "It costs you nothing." : "The fee is " + Money.text(fee) + "."));
 		return "";
 	}
 
@@ -361,20 +458,25 @@ public final class Arena implements ModInitializer {
 		if (lobby != null) {
 			List<UUID> in = lobby.in();
 			return new Talk.Call(Talk.Stage.ASK, lobby.game.title(), lobby.game.rules(), lobby.game.icon(), lobby.byItself() ? "" : Players.name(server, lobby.starter), lobby.own, lobby.field.ordinal(), lobby.fee, lobby.cost,
-				lobby.cost + lobby.fee * in.size() + Records.bank(server, lobby.game.id(), in.size()), lobby.left(), lobby.whole, place == null ? 0 : place.percent(), lobby.game.minPlayers(), in, !lobby.answered(id) ? 0 : lobby.in(id) ? 1 : 2);
+				lobby.cost + lobby.fee * in.size() + Records.bank(server, lobby.game.id(), in.size()), lobby.left(), lobby.whole, place == null ? 0 : place.percent(), lobby.game.minPlayers(), in, !lobby.answered(id) ? 0 : lobby.in(id) ? 1 : 2,
+				lobby.drawn().contains(id), lobby.here() && lobby.in(id) ? note(p) : "");
 		}
 		if (now == null) return Talk.Call.NONE;
 		boolean on = now.started();
 		// Whoever only watches does not make the prize bigger.
 		List<UUID> in = List.copyOf(on ? now.players() : now.planned());
-		return new Talk.Call(on ? Talk.Stage.PLAY : Talk.Stage.LAND, now.game.title(), now.game.rules(), now.game.icon(), "", now.ownItems(), now.place().field.ordinal(), now.fee, now.cost,
-			on ? now.prize() : now.cost + now.fee * in.size() + Records.bank(server, now.game.id(), in.size()), 0, 0, now.place().percent(), now.game.minPlayers(), in, on ? now.has(id) ? 1 : 2 : in.contains(id) ? 1 : 2);
+		return new Talk.Call(on ? Talk.Stage.PLAY : Talk.Stage.LAND, now.game.title(), now.game.rules(), now.game.icon(), "", now.ownItems(), now.place().field().ordinal(), now.fee, now.cost,
+			on ? now.prize() : now.cost + now.fee * in.size() + Records.bank(server, now.game.id(), in.size()), 0, 0, now.place().percent(), now.game.minPlayers(), in, on ? now.has(id) ? 1 : 2 : in.contains(id) ? 1 : 2,
+			!on && now.hunted().contains(id), !on && now.here() && in.contains(id) ? note(p) : "");
 	}
+
+	/** The rules for everything that can be chosen. */
+	private static List<String> ways(Game g) { return g.choices().isEmpty() ? List.of() : IntStream.range(0, 1 << g.choices().size()).mapToObj(n -> g.with(n).rules()).toList(); }
 
 	private static void show(ServerPlayer p) {
 		MinecraftServer server = p.level().getServer();
 		List<Talk.Kind> kinds = new ArrayList<>();
-		for (Game g : Games.all()) kinds.add(new Talk.Kind(g.id(), g.title(), g.rules(), g.icon(), g.minPlayers(), g.minutes(), g.items().ordinal(), g.field().ordinal(), g instanceof Anywhere, Prizes.pause(Records.bankPaid(server, g.id()), Clock.now(server)), g.cost()));
+		for (Game g : Games.all()) kinds.add(new Talk.Kind(g.id(), g.title(), g.rules(), g.icon(), g.minPlayers(), g.minutes(), g.items().ordinal(), g.field().ordinal(), Prizes.pause(Records.bankPaid(server, g.id()), Clock.now(server)), g.cost(), g.choices(), ways(g)));
 		Net.send(p, call(p));
 		Net.send(p, new Talk.State(kinds, Records.past(server), Records.best(server), server.getPlayerList().getPlayerCount(), Money.balance(server, p.getUUID())));
 	}
@@ -401,7 +503,7 @@ public final class Arena implements ModInitializer {
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, extra) -> in(player) == null || in(player).mayBreak((ServerPlayer) player, pos, state));
 		AttackBlockCallback.EVENT.register((player, level, hand, pos, side) -> in(player) == null || player.isSpectator() || in(player).mayAct((ServerPlayer) player) ? InteractionResult.PASS : InteractionResult.FAIL);
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> in(player) == null || player.isSpectator() || in(player).mayAct((ServerPlayer) player) ? InteractionResult.PASS : InteractionResult.FAIL);
-		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> in(player) == null || in(player).mayAct((ServerPlayer) player) && ours(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())) ? InteractionResult.PASS : InteractionResult.FAIL);
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> in(player) == null || in(player).mayAct((ServerPlayer) player) && ours(in(player), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())) ? InteractionResult.PASS : InteractionResult.FAIL);
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> in(player) == null ? InteractionResult.PASS : useBlock(in(player), (ServerPlayer) player, hand, hit));
 		UseItemCallback.EVENT.register((player, level, hand) -> in(player) == null ? InteractionResult.PASS : useItem(in(player), (ServerPlayer) player, hand));
 	}
@@ -412,10 +514,18 @@ public final class Arena implements ModInitializer {
 		return false;
 	}
 
-	/** Blocks and things of other mods and other parts of this one may be connected with the real world: a shop, a storage, a contract. In here they are only decoration. */
-	private static boolean ours(Identifier id) {
+	/**
+	 * Blocks and things of other mods and other parts of this one may be connected with the real world: a shop, a storage, a contract. In here they are only decoration.
+	 * Right where everybody is, people are in their own houses, and what stands there works: drawers, and also Groovebox's players, cabinets, seats and screens, because everything they know is in the block itself, which is a copy.
+	 */
+	private static boolean ours(Tournament t, Identifier id) {
 		if (id.getNamespace().equals(Season.ID)) return id.getPath().startsWith("arena_") || id.getPath().startsWith("games_") || id.getPath().startsWith("races_") || id.getPath().equals("phone");
-		return id.getNamespace().equals("minecraft");
+		return t.here() || id.getNamespace().equals("minecraft") || Furniture.is(id.getNamespace());
+	}
+	/** The same for something in the hand. A camera keeps its photos outside of the world, and a carried boombox and a microphone belong to the player and not to the copy. */
+	private static boolean oursInHand(Tournament t, ItemStack held) {
+		Identifier id = BuiltInRegistries.ITEM.getKey(held.getItem());
+		return ours(t, id) && (!id.getNamespace().equals("groovebox") || id.getPath().equals("vinyl"));
 	}
 
 	private static InteractionResult useBlock(Tournament t, ServerPlayer p, InteractionHand hand, BlockHitResult hit) {
@@ -424,10 +534,13 @@ public final class Arena implements ModInitializer {
 		BlockState state = p.level().getBlockState(pos);
 		if (hand == InteractionHand.MAIN_HAND && t.use(p, pos)) return InteractionResult.SUCCESS;
 		ItemStack held = p.getItemInHand(hand);
-		if (state.getBlock() instanceof EnderChestBlock) { t.title(p, "", "Ender chests stay closed in here"); return no(p); }
-		if (!ours(BuiltInRegistries.BLOCK.getKey(state.getBlock())) || !ours(BuiltInRegistries.ITEM.getKey(held.getItem()))) return no(p);
+		if (state.getBlock() instanceof EnderChestBlock && !t.here()) { t.title(p, "", "Ender chests stay closed in here"); return no(p); }
+		if (!ours(t, BuiltInRegistries.BLOCK.getKey(state.getBlock()))) return no(p);
+		// Sleeping would skip the night for everybody and move somebody's home.
+		if (t.here() && state.getBlock() instanceof BedBlock) { t.title(p, "", "No time to sleep now"); return no(p); }
 		// A door still opens for somebody who holds a block they may not place.
 		if (!p.isSecondaryUseActive() && opens(p, pos, state)) return InteractionResult.PASS;
+		if (!oursInHand(t, held)) return no(p);
 		if (held.getItem() instanceof BlockItem) return t.mayPlace(p, new BlockPlaceContext(p, hand, held, hit).getClickedPos()) ? InteractionResult.PASS : no(p);
 		if (held.getItem() instanceof FlintAndSteelItem || held.getItem() instanceof FireChargeItem) return t.mayPlace(p, pos.relative(hit.getDirection())) ? InteractionResult.PASS : no(p);
 		// Axe, shovel, hoe, bone meal and brushes change the block itself.
@@ -442,7 +555,7 @@ public final class Arena implements ModInitializer {
 
 	private static InteractionResult useItem(Tournament t, ServerPlayer p, InteractionHand hand) {
 		ItemStack held = p.getItemInHand(hand);
-		if (!t.mayAct(p) || !ours(BuiltInRegistries.ITEM.getKey(held.getItem()))) return no(p);
+		if (!t.mayAct(p) || !oursInHand(t, held)) return no(p);
 		if (held.getItem() instanceof BucketItem && p.pick(p.blockInteractionRange(), 1, true) instanceof BlockHitResult hit && hit.getType() != HitResult.Type.MISS
 			&& !(t.mayPlace(p, hit.getBlockPos()) && t.mayPlace(p, hit.getBlockPos().relative(hit.getDirection())))) return no(p);
 		return InteractionResult.PASS;
@@ -458,7 +571,7 @@ public final class Arena implements ModInitializer {
 	public static Tournament running() { return now; }
 	public static boolean deciding() { return lobby != null; }
 	/** True until the land everybody waits for is there. */
-	public static boolean waitsForLand() { return place != null && place.center() == null || now != null && now.phase() == Tournament.Phase.LAND; }
+	public static boolean waitsForLand() { return place != null && place.center() == null || now != null && now.phase() == Tournament.Phase.LAND || lobby != null && lobby.here() && Mirror.busy() && place == null; }
 	/** The game that starts by itself in some minutes, or null. */
 	public static Game announced() { return lobby != null && lobby.byItself() ? lobby.game : null; }
 	/** The bar that says so, or null. */

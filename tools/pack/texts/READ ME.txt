@@ -24,6 +24,9 @@ U             phone: money, shops, jobs, tournaments, everything
 B             catch somebody on a secret mission
 V             voice chat (you hear people who stand near you)
 J             dance
+X             emotes: wave, clap, point ... (click one, or press 1 to 8;
+              walking ends it)
+Z             a building as a hologram, to build it yourself (Litematica)
 R / U         on an item in your inventory: how to make it / what it is for
 
 Only without Lunar:
@@ -31,6 +34,14 @@ Right Shift   what is on your screen: FPS, clicks per second, crosshair ...
 C             zoom
 ,             map
 Y             save a place on the map
+
+BUILDING FROM A PLAN
+Stand still, press Z, then "Load Schematics". The plain yellow folder at the
+top opens the place for your .litematic files (normal launcher:
+.9lbpack\schematics, Lunar: the folder "schematics" of the pack).
+Click on a file, then on "Load Schematic": the building stands in front of you
+as a hologram, and you build it with your own blocks.
+Hold Z and press L: what you still need. Hold Z and press G: hide or show it.
 
 FULL SCREEN WITHOUT A FRAME (BORDERLESS)
 Just use full screen (F11, or in the video settings). It is a window without

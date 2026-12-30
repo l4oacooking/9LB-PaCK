@@ -4,7 +4,6 @@ import dev.season.api.Money;
 import dev.season.arena.Arena;
 import dev.season.arena.Tournament;
 import dev.season.games.HideAndSeek;
-import dev.season.games.Hunt;
 import dev.season.games.ItemRace;
 import dev.season.games.Kits;
 import dev.season.games.RaceListItem;
@@ -564,8 +563,6 @@ abstract class CupsLand extends CupsBase {
 		begins();
 		wait(68);
 		seen("hunt-card");
-		server(s -> clock(Hunt.HEAD_START - 2));
-		wait(6);
 		Stage f = ask(s -> { Stage g = find(now().level(), now().center(), 60, 9, true); note("hunt " + g); level(g, -14, 15, 5.5); return g; });
 		Actor[] hunters = { rex, kai, luna };
 		fov(70);

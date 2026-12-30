@@ -72,6 +72,8 @@ public final class Vault<S> {
 	/** True while this player's real things are in here, so whatever they carry is only a copy. */
 	public boolean holds(UUID who) { return held.containsKey(who); }
 	public int size() { return held.size(); }
+	/** What is kept for this player, or null. Only to look at. */
+	S all(UUID who) { return held.containsKey(who) ? held.get(who).all : null; }
 
 	/**
 	 * Keeps everything, then changes the player into what they are inside. If this throws, they are as they were before.

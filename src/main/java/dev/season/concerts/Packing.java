@@ -7,6 +7,7 @@ import dev.season.api.MoneyBags;
 import dev.season.api.Players;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -50,6 +51,7 @@ import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -311,8 +313,14 @@ public final class Packing {
 		if (t != s || by == Rotation.NONE) return t;
 		for (Property<?> p : s.getProperties()) if (p instanceof EnumProperty<?> && s.getValue(p) instanceof Direction way && way.getAxis().isHorizontal()) {
 			@SuppressWarnings("unchecked") Property<Direction> facing = (Property<Direction>) p;
-			if (facing.getPossibleValues().contains(by.rotate(way))) t = t.setValue(facing, by.rotate(way));
+			// A desk or a window that looks the same from both sides may know only two of the four.
+			Direction to = facing.getPossibleValues().contains(by.rotate(way)) ? by.rotate(way) : by.rotate(way).getOpposite();
+			if (facing.getPossibleValues().contains(to)) t = t.setValue(facing, to);
 		}
+		// Tables have a yes or no for each side with another table beside it.
+		Map<Direction, BooleanProperty> sides = new EnumMap<>(Direction.class);
+		for (Property<?> p : s.getProperties()) if (p instanceof BooleanProperty yes && Direction.byName(p.getName()) instanceof Direction way && way.getAxis().isHorizontal()) sides.put(way, yes);
+		if (sides.size() == 4) for (var side : sides.entrySet()) t = t.setValue(sides.get(by.rotate(side.getKey())), s.getValue(side.getValue()));
 		return t;
 	}
 

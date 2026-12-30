@@ -70,7 +70,7 @@ public final class StandBlock extends BaseEntityBlock {
 
 	/** While something is on it, only whoever brought that can break it. */
 	@Override protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
-		return level.getBlockEntity(pos) instanceof StandEntity be && !be.item().isEmpty() && !be.mine(player) ? 0 : super.getDestroyProgress(state, player, level, pos);
+		return level.getBlockEntity(pos) instanceof StandEntity be && !be.item().isEmpty() && be.owner() != null && !be.mine(player) ? 0 : super.getDestroyProgress(state, player, level, pos);
 	}
 
 	@Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {

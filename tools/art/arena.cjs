@@ -135,4 +135,33 @@ module.exports = k => {
 		const N = [['.#.', '##.', '.#.', '###'], ['##.', '..#', '.#.', '###'], ['###', '.##', '..#', '##.']][i]; N.forEach((r, j) => [...r].forEach((p, a) => p === '#' && g.set(x + 6 + a, 8 + j, tone(c, -9))));
 		g.set(x + 4, 7, hex('#ffffff'));
 	}));
+
+	// ---- right where you are: somebody at their own front door, and a pin above them. Last, so that the dice of the pictures above stay the same ----
+	k.texture('gui/arena', 'view_here', W, H, g => {
+		backdrop(g, '#6aa4da', '#f3e2c4'); sun(g, 206, 10); cloud(g, 26, 5, 25); cloud(g, 128, 4, 22); cloud(g, 176, 9, 17);
+		const far = hills(25, 5, 29, 3, 2), h = hills(37, .8, 40, 2, 1);
+		land(g, far, (x, y, d) => tone(mix('#7ba382', '#a5c193', Math.min(1, d / 9)), pick([0, 0, 1, -1]) + (d === 0 ? 1.5 : 0)));
+		for (let x = 3; x < W; x += 5 + (rnd() * 6 | 0)) oak(g, x, far[x] + 1, 2 + (rnd() * 2 | 0), '#6a9a62');
+		land(g, h, (x, y, d) => grass(g, h, x, y, d));
+		for (let x = 112; x < 124; x++) for (let y = 37; y < H; y++) g.set(x, y, tone('#b4935f', pick([0, 0, 1, -1]) - (y - 37) * .5));
+		// The house: stone below, planks, a dark roof, two windows and a door that stands open.
+		const x0 = 62, w = 48, y0 = 15; g.rect(x0, y0, w, 22, (i, j) => j > 18 ? tone('#8d8f91', (j + (i >> 1)) % 2 ? -2 : 1) : i < 2 || i > w - 3 ? tone(SPRUCE, i % 47 < 2 ? 2 : -1) : tone(OAK, (j % 3 === 2 ? -3 : 0) + (i > w * .7 ? -1.5 : 0) + pick([0, 0, 1])));
+		for (let r = 0; r < 12; r++) for (let i = -3 + r * 2; i < w + 3 - r * 2; i++) g.set(x0 + i, y0 - 1 - r, tone('#4d5b6a', (i < w / 2 ? 2 : -2) + (i % 4 === 0 ? -2 : 0) + (i === -3 + r * 2 ? 3 : 0))); for (let i = -3; i < w + 3; i++) g.set(x0 + i, y0, tone('#4d5b6a', -6));
+		for (const i of [6, 18]) { g.rect(x0 + i, y0 + 6, 8, 7, (a, b) => a === 0 || b === 0 || a === 7 || b === 6 ? tone(SPRUCE, b === 0 ? 2 : -1) : a === 3 || a === 4 ? tone(SPRUCE, 0) : tone('#ffd987', b === 1 ? 2 : -1)); g.rect(x0 + i - 1, y0 + 13, 10, 1, tone('#4d5b6a', 1)); }
+		g.rect(x0 + 34, 26, 8, 11, (a, b) => a === 0 || b === 0 ? tone(SPRUCE, -2) : tone('#2a1a10', a > 5 ? 2 : 0)); g.rect(x0 + 42, 26, 3, 11, (a, b) => tone('#7d4a29', a - (b === 4 || b === 8 ? 3 : 0)));
+		g.rect(x0 + 40, 6, 5, 8, (a, b) => tone('#8a4a3a', (a + b) % 2 ? -2 : 1)); for (const [a, b, r] of [[43, 3, 1.4], [46, 0, 2]]) g.disc(x0 + a, b, r, () => hex('#eef2f5'));
+		// Their chest, a fence, flowers.
+		g.rect(50, 30, 9, 7, (x, y) => x === 0 || y === 0 || x === 8 || y === 6 ? tone('#4a2f16', y === 0 ? 2 : 0) : y === 2 ? tone('#4a2f16', -1) : tone(OAK, (y < 2 ? 3 : 0) - x * .3)); g.rect(53, 31, 3, 3, (x, y) => tone(IRON, 3 - x * 2 - y));
+		for (let x = 20; x < 46; x++) { if (x % 5 === 0) g.rect(x, 31, 2, 6, tone(SPRUCE, 2)); g.set(x, 33, tone(SPRUCE, 1)); g.set(x, 35, tone(SPRUCE, -1)); }
+		for (let i = 0; i < 40; i++) { const x = rnd() * W | 0; if (x < 48 || x > 128) g.set(x, 36, hex(pick(['#e84f3d', '#f5d23c', '#f3f3f3', '#6aa544', '#6aa544']))); }
+		oak(g, 12, 37, 11); oak(g, 226, 37, 12);
+		/** Somebody, 5 x 13. */
+		const who = (x, y, shirt, hair) => { g.rect(x, y, 5, 4, (a, b) => b === 0 || b === 1 && a === 0 ? tone(hair, a < 2 ? 1 : -1) : tone('#d8a27c', a < 3 ? 1 : -2)); g.rect(x, y + 4, 5, 5, (a, b) => a === 0 || a === 4 ? tone(b > 2 ? '#d8a27c' : shirt, a ? -4 : 1) : tone(shirt, a < 3 ? 2 : -1)); g.rect(x, y + 9, 5, 4, (a, b) => b === 3 ? tone('#3a3a3a', 0) : tone('#3c4a78', a < 2 ? 1 : a === 2 ? -4 : -1)); };
+		who(117, 25, '#5fa84a', '#5a3a22');
+		// The pin.
+		g.disc(119, 14, 5, (a, b) => tone(RED, 2 - (a + b) * .7)); for (let r = 0; r < 4; r++) g.rect(117 + r - (r > 2 ? 1 : 0), 18 + r, Math.max(1, 5 - r * 2), 1, () => tone(RED, -2 - r)); g.disc(119, 14, 2, () => hex('#fff4e0'));
+		// The others come over the meadow.
+		who(176, 25, '#c8412f', '#2c2420'); who(188, 26, '#e8b440', '#8a5a2c'); who(199, 25, '#4f8fd0', '#1f1a18');
+		for (const x of [182, 194, 205]) for (let i = 0; i < 5; i++) g.set(x + (i >> 1), 33 - i, tone(IRON, 4 - i));
+	});
 };

@@ -30,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
 final class HungerGames implements Game {
 	@Override public String id() { return "hunger_games"; }
 	@Override public String title() { return "Hunger games"; }
-	@Override public String rules() { return "Start with nothing. The best chests are in the middle, more are hidden around. No fighting in the first 30 seconds. The last one standing wins."; }
+	@Override public String rules() { return "Start with nothing. The best chests are in the middle, more are hidden around. No fighting in the first 30 seconds, no elytra. The last one standing wins."; }
 	@Override public ItemStack icon() { return new ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE); }
 	@Override public Field field() { return Field.WILD; }
 	@Override public Items items() { return Items.EQUAL; }
@@ -38,6 +38,7 @@ final class HungerGames implements Game {
 	@Override public long cost() { return 1000; }
 	@Override public int minutes() { return 12; }
 	@Override public int radius(int players) { return 70 + players * 10; }
+	@Override public boolean noFlying() { return true; }
 	@Override public Round start(Match match) { return new Play(match); }
 
 	static ItemStack stack(Loot.Pick pick) { return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(pick.item())), pick.count()); }

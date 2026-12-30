@@ -1,5 +1,6 @@
 package dev.season.market;
 
+import dev.season.api.Furniture;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -7,7 +8,7 @@ import java.util.Set;
 
 /**
  * The 14 groups of goods with a licence, and which of them an item belongs to. Knows items only by their id, so it can be tested without the game.
- * Things in no group (ores, ingots, sand, most mob drops, music discs, everything of other mods) may be sold by anybody.
+ * Things in no group (ores, ingots, sand, most mob drops, music discs, everything of other mods but {@link Furniture}) may be sold by anybody.
  */
 public enum Group {
 	WOOD("Wood and planks", "oak_log", "Logs, planks and everything sawn from them: stairs, doors, fences, signs and boats.", "oak_log", "spruce_planks", "birch_stairs", "cherry_door", "oak_sign", "stick", "ladder"),
@@ -23,7 +24,7 @@ public enum Group {
 	NETHER("Nether things", "netherrack", "What comes from the Nether: quartz, glowstone, blaze rods, netherite, nether bricks, crimson and warped wood.", "quartz", "glowstone", "blaze_rod", "nether_wart", "netherite_ingot", "crimson_planks", "nether_bricks"),
 	END("End things", "end_stone", "What comes from the End: shulker boxes, purpur, chorus, ender pearls and all of the dragon.", "shulker_box", "purpur_block", "ender_pearl", "end_rod", "chorus_fruit", "ender_chest", "dragon_head"),
 	PLANTS("Plants and decoration", "poppy", "Saplings, flowers, leaves and corals, and what looks nice: paintings, frames, pots, banners and heads.", "oak_sapling", "poppy", "azalea", "vine", "painting", "item_frame", "flower_pot", "red_banner"),
-	LIGHTS("Lights and furniture", "lantern", "Torches, lanterns, candles, beds, carpets, chests, shelves and workbenches.", "lantern", "torch", "red_bed", "candle", "bookshelf", "chest", "red_carpet", "anvil");
+	LIGHTS("Lights and furniture", "lantern", "Torches, lamps, candles, beds, carpets, chests, workbenches, curtains and all furniture.", "lantern", "torch", "red_bed", "candle", "bookshelf", "chest", "red_carpet", "anvil");
 
 	private static final Set<String> WOODS = Set.of("oak", "spruce", "birch", "jungle", "acacia", "mangrove", "cherry", "bamboo"),
 		SAWN = Set.of("log", "wood", "planks", "stairs", "slab", "fence", "gate", "door", "trapdoor", "button", "plate", "sign", "boat", "raft", "mosaic", "block"),
@@ -46,7 +47,9 @@ public enum Group {
 		DECOR = Set.of("painting", "item_frame", "glow_item_frame", "flower_pot", "decorated_pot", "armor_stand", "skeleton_skull", "zombie_head", "creeper_head", "player_head"),
 		LIT = Set.of("torch", "lantern", "candle", "campfire", "froglight", "bulb", "bed", "carpet", "shelf", "chain", "bars"),
 		HOUSE = Set.of("chest", "copper_chest", "barrel", "bookshelf", "chiseled_bookshelf", "lectern", "crafting_table", "furnace", "blast_furnace", "smoker", "smithing_table", "fletching_table", "cartography_table", "loom", "stonecutter", "grindstone", "composter", "cauldron",
-			"anvil", "chipped_anvil", "damaged_anvil", "enchanting_table", "jukebox", "bell", "beacon", "conduit", "jack_o_lantern");
+			"anvil", "chipped_anvil", "damaged_anvil", "enchanting_table", "jukebox", "bell", "beacon", "conduit", "jack_o_lantern"),
+		// Of the furniture mods: what belongs into a room, whichever of them it is from.
+		INDOORS = Set.of("lamp", "curtain", "blinds", "shutter", "bookstack");
 
 	public final String title, icon, about;
 	/** A few typical things, by the name of the item, to show as pictures. */
@@ -57,8 +60,16 @@ public enum Group {
 	/** @param id like "minecraft:oak_planks" @return empty = no licence needed */
 	public static Optional<Group> of(String id) {
 		int colon = id.indexOf(':');
+		String mod = colon < 0 ? "minecraft" : id.substring(0, colon), name = id.substring(colon + 1);
+		if (Furniture.is(mod) && !name.isEmpty()) return Optional.of(furniture(mod, name));
 		// Things of other mods, and the money mod's own ones, are nobody's business.
-		return colon >= 0 && !id.startsWith("minecraft:") ? Optional.empty() : Optional.ofNullable(find(id.substring(colon + 1)));
+		return mod.equals("minecraft") ? Optional.ofNullable(find(name)) : Optional.empty();
+	}
+
+	/** By the name of the mod and not by a list, so nothing is forgotten when it gets new pieces. */
+	private static Group furniture(String mod, String name) {
+		if (List.of(name.split("_")).stream().anyMatch(INDOORS::contains)) return LIGHTS;
+		return switch (mod) { case "mcwwindows" -> GLASS; case "beautify" -> PLANTS; default -> LIGHTS; };
 	}
 
 	private static Group find(String id) {

@@ -99,14 +99,15 @@ class SafeTest {
 	@Test void messagesSurviveTheWay() {
 		ItemStack icon = new ItemStack(Items.GOLDEN_APPLE);
 		same(Talk.Call.CODEC, Talk.Call.NONE);
-		same(Talk.Call.CODEC, new Talk.Call(Talk.Stage.ASK, "Hunger games", "Run", icon, "Ben", true, 1, 250, 1000, 2300, 812, 1200, 40, 2, List.of(ANNA, BEN), 1));
+		same(Talk.Call.CODEC, new Talk.Call(Talk.Stage.ASK, "Hunger games", "Run", icon, "Ben", true, 1, 250, 1000, 2300, 812, 1200, 40, 2, List.of(ANNA, BEN), 1, true, "Put on a chestplate."));
+		same(Talk.Wings.CODEC, new Talk.Wings(true));
 		same(Talk.Inside.CODEC, Talk.Inside.NONE);
 		same(Talk.Inside.CODEC, new Talk.Inside(Talk.Role.HUNTS, "Last one alive", 0, 5000, true, List.of(BEN)));
 		same(Talk.Board.CODEC, new Talk.Board(List.of("Alive: 3", "Border: 40 s")));
 		same(Talk.Point.CODEC, new Talk.Point(true, new Vec3(1_000_008.5, 70, -12), "Anna"));
 		same(Talk.Press.CODEC, new Talk.Press(Talk.Click.WATCH, BEN));
-		same(Talk.Start.CODEC, new Talk.Start("hunger_games", false, true, 1000));
-		same(Talk.State.CODEC, new Talk.State(List.of(new Talk.Kind("a", "A", "Rules", icon, 2, 10, 2, 1, true, 48000, 1000)), List.of(new Talk.Past("A", ItemStack.EMPTY, 5, List.of("Anna"), 3, 300)), List.of(new Talk.Best(ANNA, "Anna", 2, 5, 900)), 4, 1234));
+		same(Talk.Start.CODEC, new Talk.Start("hunger_games", false, 3, 1000));
+		same(Talk.State.CODEC, new Talk.State(List.of(new Talk.Kind("a", "A", "Rules", icon, 2, 10, 2, 1, 48000, 1000, List.of(new Game.Choice("One", "First", "Two", "Second", 4)), List.of("Rules", "Others"))), List.of(new Talk.Past("A", ItemStack.EMPTY, 5, List.of("Anna"), 3, 300)), List.of(new Talk.Best(ANNA, "Anna", 2, 5, 900)), 4, 1234));
 	}
 	private static <T> void same(StreamCodec<RegistryFriendlyByteBuf, T> codec, T message) {
 		RegistryAccess registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);

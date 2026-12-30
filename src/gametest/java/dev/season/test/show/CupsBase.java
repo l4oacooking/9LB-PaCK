@@ -77,7 +77,8 @@ abstract class CupsBase extends Studio {
 			ServerPlayer me = me(s);
 			if (me.gameMode() != GameType.SURVIVAL) me.setGameMode(GameType.SURVIVAL);
 			if (Arena.isInside(me) || me.distanceToSqr(spot) > 900) me.teleportTo(s.overworld(), spot.x, spot.y, spot.z, java.util.Set.of(), 0, 0, false);
-			String why = Arena.start(starter.p, game, own, copy, fee);
+			boolean here = dev.season.arena.Games.get(game).field() == dev.season.arena.Game.Field.HERE;
+			String why = Arena.start(starter.p, game, own, here ? 0 : fee);
 			if (!why.isEmpty()) throw new IllegalStateException(game + " cannot start: " + why);
 		});
 	}
@@ -87,8 +88,8 @@ abstract class CupsBase extends Studio {
 			Arena.press(me(s), iPlay ? Talk.Click.JOIN : Talk.Click.NOT_NOW, Talk.Press.NOBODY);
 		});
 	}
-	/** Until everybody stands inside and the countdown runs. */
-	protected void inside() { if (!until("everybody is inside", 5000, s -> is(Tournament.Phase.COUNTDOWN))) throw new IllegalStateException("nobody got inside"); }
+	/** Until everybody stands inside and the countdown runs. A game right where everybody is comes after its five minutes and has none. */
+	protected void inside() { if (!until("everybody is inside", 8000, s -> is(Tournament.Phase.COUNTDOWN) || is(Tournament.Phase.PLAY))) throw new IllegalStateException("nobody got inside"); }
 	protected void begins() { until("it begins", 400, s -> is(Tournament.Phase.PLAY)); }
 	/** A whole start: afterwards the round runs. */
 	protected void match(String game, boolean own, boolean copy, boolean iPlay, Actor... who) {

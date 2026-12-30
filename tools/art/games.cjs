@@ -1,4 +1,4 @@
-// The five tournaments: tiles of the falling floor, the role cards, the blindfold, the clipboard of the item race and the badges for the phone.
+// The six tournaments: tiles of the falling floor, the role cards, the blindfold, the clipboards of the item race and bingo, and the badges for the phone.
 module.exports = k => {
 	const { tone, hex, WALNUT, WALNUT_DARK, BRASS, CREAM } = k, B = 'season:block/';
 	const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => { a = Array.isArray(a) ? a : hex(a); b = Array.isArray(b) ? b : hex(b); return [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t).concat(255); };
@@ -241,6 +241,14 @@ module.exports = k => {
 		[6, 9, 12].forEach((y, i) => { g.rect(8, y, 4 - i % 2, 1, () => tone('#6e5334', 0)); if (i < 2) { g.set(4, y, tone('#4f7a35', 0)); g.set(5, y + 1, tone('#4f7a35', -1)); g.set(6, y, tone('#4f7a35', 1)); g.set(7, y - 1, tone('#4f7a35', 2)); } else { g.rect(4, y - 1, 3, 3, (x, y) => x == 1 && y == 1 ? tone(CREAM, 2) : tone('#6e5334', 1)); } });
 	});
 	k.item('games_list', 'Race List');
+	texture('item', 'games_bingo_card', 16, 16, g => {
+		// The same clipboard with squares on it, one line of them ticked in green.
+		g.rect(1, 2, 15, 14, (x, y) => tone('#8a5c34', (x == 0 ? 2 : x == 14 ? -4 : 0) + (y == 13 ? -4 : y == 0 ? 2 : 0) + (y % 3 == 0 ? -1 : 0)));
+		g.rect(2, 4, 13, 11, (x, y) => tone(CREAM, (y == 0 ? 2 : y == 10 ? -3 : 0) + (x == 12 ? -2 : 0)));
+		for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const won = c == r || r == 2 && c == 3; g.rect(3 + c * 3, 5 + r * 3, 2, 2, (x, y) => tone(won ? '#4f9a35' : r == 0 && c == 2 ? RED : r == 1 && c == 3 ? BLUE : r == 2 && c == 0 ? RED : '#b9a47c', 1 - x - y)); }
+		g.rect(5, 1, 6, 3, (x, y) => tone('#a9adb0', 3 - y * 3 + (x == 5 ? -2 : 0))); g.rect(7, 0, 2, 2, (x, y) => tone(BRASS, 3 - x * 3 - y)); g.set(7, 1, 0);
+	});
+	k.item('games_bingo_card', 'Bingo Card');
 
 	// ==== badges for the phone, 32 x 32: real things, light from the upper left ====
 	const badge = (name, title, draw) => { texture('item', name, 32, 32, g => { draw(g); g.outline(hex('#1d120b')); }); k.item(name, title); };
@@ -263,6 +271,16 @@ module.exports = k => {
 		g.rect(21, 13, 4, 3, (x, y) => tone(BRASS, 3 - x * 2)); g.rect(20, 12, 6, 2, (x, y) => tone(BRASS, 4 - x - y * 2)); g.set(28, 16, tone(BRASS, 1)); g.set(29, 17, tone(BRASS, -2)); g.set(29, 16, tone(BRASS, 3));
 		g.disc(22.5, 22.5, 8, (x, y) => { const r = Math.hypot(x, y); return r > 6.8 ? tone(BRASS, x + y < -2 ? 5 : x + y > 3 ? -5 : 0) : r > 6 ? tone('#5b4420', -1) : tone('#fbf4e0', Math.round(1 - r / 4)); });
 		[[22, 17], [28, 22], [22, 28], [17, 22]].forEach(([x, y]) => g.set(x, y, tone('#5b4420', 0))); for (let t = 0; t < 5; t++) g.set(23 + Math.round(t * .8), 22 - t, tone('#d83c2a', t < 3 ? 0 : 3)); g.rect(22, 22, 2, 2, (x, y) => tone(BRASS, 2 - x * 3 - y * 3));
+	});
+	badge('games_bingo', 'Bingo', g => {
+		// A card with five by five squares; the line from corner to corner is full, and a brass star lies on its end.
+		g.rect(3, 3, 26, 27, (x, y) => tone('#8a5c34', (x == 0 ? 3 : x == 25 ? -5 : 0) + (y == 0 ? 3 : y == 26 ? -5 : 0) + ((y * 7 + (x >> 2)) % 5 == 0 ? -2 : 0)));
+		g.rect(4, 5, 24, 24, (x, y) => tone(CREAM, (y == 0 ? 3 : y == 23 ? -4 : 0) + (x == 23 ? -3 : 0)));
+		const others = { '0,2': RED, '1,3': BLUE, '2,0': BLUE, '3,1': RED, '4,2': BLUE, '0,4': RED, '3,4': '#dba31f', '4,0': '#dba31f' };
+		for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) { const won = r == c, col = won ? '#4f9a35' : others[r + ',' + c]; g.rect(5 + c * 4 + (c > 1 ? 1 : 0) + (c > 3 ? 1 : 0), 6 + r * 4 + (r > 1 ? 1 : 0) + (r > 3 ? 1 : 0), 4 - (c == 1 || c == 3 ? 0 : 1), 4 - (r == 1 || r == 3 ? 0 : 1), (x, y) => tone(col || '#cdb98f', 3 - x - y + (won ? 1 : 0))); }
+		g.rect(11, 2, 10, 4, (x, y) => tone('#a9adb0', 4 - y * 2 - (x == 9 ? 3 : 0))); g.rect(14, 0, 4, 3, (x, y) => (x == 1 || x == 2) && y == 1 ? 0 : tone(BRASS, 3 - x - y));
+		const star = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 3.4 : 8, a = i * Math.PI / 5; return [23.5 + r * Math.sin(a), 23.5 - r * Math.cos(a)]; });
+		for (let y = 14; y < 32; y++) for (let x = 14; x < 32; x++) { let inside = false; for (let i = 0, j = 9; i < 10; j = i++) { const [a, b] = star[i], [c, d] = star[j]; if (b > y != d > y && x < (c - a) * (y - b) / (d - b) + a) inside = !inside; } if (inside) g.set(x, y, tone(BRASS, x + y < 43 ? 5 : x + y > 50 ? -5 : x < 24 ? 2 : -1)); }
 	});
 	badge('games_hide', 'Hide and seek', g => {
 		// Eyes in a barrel.

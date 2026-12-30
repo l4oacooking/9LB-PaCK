@@ -1,6 +1,6 @@
 // Makes the pack for friends with Lunar, the one for everybody else (Modrinth App, Prism and the like), and the mods folder for the server.
 // usage: node tools/pack/make-pack.cjs <season jar> <groovebox jar> <out folder> [--newest]
-// mods.json names the other mods in exactly the versions that were tried together. They are fetched from Modrinth, only our own two are inside. --newest looks for newer versions of those below and writes them into mods.json: try the pack before friends get it.
+// mods.json names the other mods and resource packs in exactly the versions that were tried together. A resource pack has the path resourcepacks/<name that stays the same in every version>.zip, and "needs" is the mod without which it stays off. They are fetched from Modrinth, only our own two are inside. --newest looks for newer versions of those below and writes them into mods.json: try the pack before friends get it.
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process'), crypto = require('crypto');
 const [season, groovebox, out] = process.argv.slice(2), newest = process.argv.includes('--newest');
 if (!out) { console.error('usage: node tools/pack/make-pack.cjs <season jar> <groovebox jar> <out folder>'); process.exit(2); }
@@ -15,6 +15,15 @@ const NOT_LUNAR = { axolotlclient: true, 'axolotlclient-waypoints': true, 'sodiu
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'season-pack-'));
 	const listed = path.join(__dirname, 'mods.json'), list = JSON.parse(fs.readFileSync(listed, 'utf8')), mc = list.minecraft;
 	const index = { formatVersion: 1, game: 'minecraft', files: list.files, dependencies: { 'fabric-loader': list.loader, minecraft: mc } };
+	/** Resource packs that are in the list already, in their newest version. */
+	const renew = async () => { for (const f of index.files.filter(f => f.path.startsWith('resourcepacks/'))) {
+		const p = f.downloads[0].split('/data/')[1].split('/')[0], r = await fetch(`https://api.modrinth.com/v2/project/${p}/version?game_versions=%5B%22${mc}%22%5D`, { headers: { 'User-Agent': 'modpack-builder' }, signal: AbortSignal.timeout(30000) });
+		if (!r.ok) throw Error(f.path + ': Modrinth says ' + r.status);
+		const v = (await r.json()).find(v => v.version_type === 'release');
+		if (!v) throw Error(f.path + ' has nothing for ' + mc);
+		const x = v.files.find(x => x.primary) || v.files[0];
+		Object.assign(f, { hashes: { sha1: x.hashes.sha1, sha512: x.hashes.sha512 }, downloads: [x.url], fileSize: x.size });
+	} };
 	const add = async (extra, who) => { for (const [p, onlyDraws] of Object.entries(extra)) {
 		const r = await fetch(`https://api.modrinth.com/v2/project/${p}/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22${mc}%22%5D`, { headers: { 'User-Agent': 'modpack-builder' }, signal: AbortSignal.timeout(30000) });
 		if (!r.ok) throw Error(p + ': Modrinth says ' + r.status);
@@ -31,14 +40,14 @@ const NOT_LUNAR = { axolotlclient: true, 'axolotlclient-waypoints': true, 'sodiu
 	fs.copyFileSync(season, path.join(own, 'season.jar')); fs.copyFileSync(groovebox, path.join(own, 'groovebox.jar'));
 	fs.mkdirSync(out, { recursive: true });
 	const pack = (file, name, which) => {
-		const files = index.files.filter(which).map(({ who, ...f }) => f);
+		const files = index.files.filter(which).map(({ who, needs, ...f }) => f);
 		fs.writeFileSync(path.join(tmp, 'modrinth.index.json'), JSON.stringify({ ...index, files, name }, null, '\t'));
 		const to = path.resolve(out, file);
 		fs.rmSync(to, { force: true });
 		run(JAR, ['cfM', to, 'modrinth.index.json', 'overrides'], tmp);
-		console.log(`${to}: ${files.length} mods from Modrinth + 2 of our own`);
+		console.log(`${to}: ${files.length} files from Modrinth + 2 mods of our own`);
 	};
-	if (newest) { await add(EXTRA, 'all'); await add(NOT_LUNAR, 'others'); fs.writeFileSync(listed, JSON.stringify({ ...list, files: index.files }, null, '\t') + '\n'); }
+	if (newest) { await add(EXTRA, 'all'); await add(NOT_LUNAR, 'others'); await renew(); fs.writeFileSync(listed, JSON.stringify({ ...list, files: index.files }, null, '\t') + '\n'); }
 	pack('9LB PaCK for Lunar.mrpack', '9LB PaCK by L4oa', f => f.who === 'all');
 	// Settings everybody starts with: keys that do not clash, no fog, borderless. Changed later, they stay changed.
 	fs.cpSync(path.join(__dirname, 'defaults'), path.join(tmp, 'overrides'), { recursive: true });

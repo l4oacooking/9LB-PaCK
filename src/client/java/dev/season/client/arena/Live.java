@@ -23,6 +23,8 @@ final class Live {
 	static List<String> board = List.of();
 	static Talk.Point point = Talk.Point.NONE;
 	static Talk.Title title;
+	/** An elytra does not open now. */
+	static boolean clipped;
 	/** When these came, in milliseconds, so that clocks run on between two messages. */
 	static long callAt, insideAt, titleAt;
 
@@ -35,6 +37,7 @@ final class Live {
 		board = List.of();
 		point = Talk.Point.NONE;
 		title = null;
+		clipped = false;
 	}
 
 	private static int run(int ticks, long since) { return Math.max(0, ticks - (int) ((Util.getMillis() - since) / 50)); }
@@ -79,7 +82,7 @@ final class Live {
 		int h = Math.min(room - 6, VIEW_H);
 		if (h < 20) return 0;
 		w = Math.min(w, VIEW_W);
-		String name = switch (field) { case 0 -> "view_town"; case 1 -> "view_wild"; default -> "view_void"; };
+		String name = switch (field) { case 0 -> "view_town"; case 1 -> "view_wild"; case 3 -> "view_here"; default -> "view_void"; };
 		Theme.outline(g, x - 1, y - 1, w + 2, h + 2, Theme.BRASS, Theme.BRASS_DARK, 0xff5c4419);
 		// The sky is what can be missed first.
 		part(g, name, x, y, (VIEW_W - w) / 2, (VIEW_H - h) * 2 / 3, w, h, VIEW_W, VIEW_H);
@@ -88,5 +91,5 @@ final class Live {
 	/** How high this text gets. */
 	static int lines(String text, int w) { return Theme.font().split(net.minecraft.network.chat.FormattedText.of(text), w).size() * 10; }
 	static final int VIEW_W = 240, VIEW_H = 44;
-	static String where(int field) { return switch (field) { case 0 -> "A copy of our town"; case 1 -> "Wild land nobody knows"; default -> "An arena of its own"; }; }
+	static String where(int field) { return switch (field) { case 0 -> "A copy of our town"; case 1 -> "Wild land nobody knows"; case 3 -> "Right where you are"; default -> "An arena of its own"; }; }
 }
