@@ -25,6 +25,10 @@ A survival server with friends for about 14 days. **4 to 8 players** (user, 2026
 - **Phone:** a place of its own beside the hotbar or the shield, takes no slot, is never lost at death.
 - **Shop item instead of a little stall:** players build their own big shops. The item shows what is sold, standing free on the block in 3D, like an item in an invisible item frame. The owner needs the licence, puts in stock and sets the price. Right-click: details, price, how many are left, buy.
 
+## Built 2027-01-01
+- **Skipping the night**: one player goes to bed, the others read "Skipping the night in 5 seconds" in the chat. Whoever does not want that clicks or types no, otherwise it is morning.
+- **Xaero's Minimap and World Map** instead of the old minimap.
+
 ## Being built (user, 2026-12-27, after 0.3.0)
 - **Bingo**, from two players: built 2026-12-27, not yet in a version. A card with 5 x 5 things, the first full line wins; or Lockout, where a square belongs to whoever is first. Alone or in two teams (from four). Free, on the phone under Tournaments.
 - **Manhunt and last one alive in our own world**, right where everybody is: 5 minutes' warning, the hunted one may run at once, the hunters play on until then. Whoever is in the Nether or the End comes to the spawn point. Afterwards all is as before.

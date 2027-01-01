@@ -25,7 +25,8 @@
 			"dev.season.events.Events",
 			"dev.season.museum.Museum",
 			"dev.season.concerts.Concerts",
-			"dev.season.contests.Contests"
+			"dev.season.contests.Contests",
+			"dev.season.sleep.Sleep"
 		],
 		"client": [
 			"dev.season.client.SeasonClient",

@@ -1,2 +1,6 @@
 version:4671
 key_key.emotecraft.fastchoose:key.keyboard.x
+key_gui.xaero_open_map:key.keyboard.comma
+key_gui.xaero_new_waypoint:key.keyboard.left.bracket
+key_gui.xaero_waypoints_key:key.keyboard.unknown
+key_gui.xaero_enlarge_map:key.keyboard.unknown

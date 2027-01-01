@@ -7,10 +7,11 @@ if (!out) { console.error('usage: node tools/pack/make-pack.cjs <season jar> <gr
 const JAR = require('../dev/jdk.cjs') + '/bin/jar';
 const run = (exe, args, cwd) => { const r = cp.spawnSync(exe, args, { cwd, encoding: 'utf8' }); if (r.status) throw Error(r.stderr || r.error); };
 // Added to what the user already has. Just Enough Items has to be on the server, too: since 1.21.2 a server does not send the recipes by itself. MezzConfig is what it needs.
+// Xaero's maps are for everybody, in Lunar too (user, 2027-01-01); not on the server, where they would only show players to each other.
 // true = only for the players. Entity Culling is left out on purpose: it hides big things like a cinema screen as soon as the block they belong to is out of sight.
-const EXTRA = { 'simple-voice-chat': false, jei: false, mezzconfig: false, immediatelyfast: true };
-// What Lunar has built in, for those who play without it: FPS, clicks per second, keystrokes, crosshair, armour, zoom and more (AxolotlClient), minimap without players on it (its Waypoints), fog (Sodium Extra), borderless window, food.
-const NOT_LUNAR = { axolotlclient: true, 'axolotlclient-waypoints': true, 'sodium-extra': true, 'cubes-without-borders': true, appleskin: true };
+const EXTRA = { 'simple-voice-chat': false, jei: false, mezzconfig: false, immediatelyfast: true, 'xaeros-minimap': true, 'xaeros-world-map': true };
+// What Lunar has built in, for those who play without it: FPS, clicks per second, keystrokes, crosshair, armour, zoom and more (AxolotlClient), fog (Sodium Extra), borderless window, food.
+const NOT_LUNAR = { axolotlclient: true, 'sodium-extra': true, 'cubes-without-borders': true, appleskin: true };
 (async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'season-pack-'));
 	const listed = path.join(__dirname, 'mods.json'), list = JSON.parse(fs.readFileSync(listed, 'utf8')), mc = list.minecraft;

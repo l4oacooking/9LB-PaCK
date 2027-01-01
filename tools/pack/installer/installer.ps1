@@ -72,11 +72,11 @@ function Install-Mods($mods, $list, $aside) {
   , $names
 }
 
-# All at once with curl. An older Windows cannot do that and gets them one after the other.
+# All at once with curl, which shows how far it is. An older Windows cannot do that and gets them one after the other.
 function Save-Files($folder, $files) {
   $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
   if (Test-Path -LiteralPath $curl) {
-    $list = @('-Z', '-s', '-f', '-L', '--retry', '3')
+    $list = @('-Z', '-f', '-L', '--retry', '3')
     foreach ($n in $files.Keys) { $list += '-o', (Join-Path $folder $n), $files[$n] }
     & $curl @list
     if ($LASTEXITCODE -eq 0) { return }
@@ -93,7 +93,11 @@ function Save-Files($folder, $files) {
 function Test-File($folder, $file, $sums, $line) {
   $text = @([IO.File]::ReadAllLines((Join-Path $folder $sums)) | Where-Object { $_ -match $line }) -join ' '
   $sum = [regex]::Match($text, '[0-9A-Fa-f]{64}').Value
-  if (-not $sum -or (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $folder $file)).Hash -ne $sum) { throw "$file arrived damaged" }
+  if (-not $sum) { throw "$file arrived damaged" }
+  Test-Sum $folder $file $sum
+}
+function Test-Sum($folder, $file, $sum) {
+  if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $folder $file)).Hash -ne $sum) { throw "$file arrived damaged" }
 }
 function Expand-One($zipFile, $end, $to) {
   $zip = [IO.Compression.ZipFile]::OpenRead($zipFile)
@@ -112,23 +116,34 @@ function Install-Music($games) {
   $tmp = Join-Path $env:TEMP ('9lb-music-' + [guid]::NewGuid().ToString('N'))
   $yt = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
   $deno = 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip'
-  $ff = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials'
+  # From its maker's page on GitHub: the maker's own site gave 0.2 MB a second (2026-12-30), and a friend waited more than ten minutes. One fixed version, so its fingerprints are written here.
+  $ff = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build'
+  $sum7z = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'
+  $sumZip = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
+  # Windows 10 often cannot open a .7z. The same program as a .zip is larger, but every Windows can.
+  $can7z = $false
+  if (-not $env:PACK_NO_7Z -and (Test-Path -LiteralPath $tar)) { try { $can7z = [bool]((& $tar --version) -match 'liblzma') } catch { } }
   try {
     [void][IO.Directory]::CreateDirectory($tmp)
-    Write-Host '  Getting the programs for music: yt-dlp, FFmpeg and Deno, about 105 MB.'
+    Write-Host "  Getting the programs for music: yt-dlp, FFmpeg and Deno, about $(if ($can7z) { 105 } else { 190 }) MB."
     Write-Host '  This can take a few minutes, please leave this window open...'
-    Save-Files $tmp ([ordered]@{ 'yt-dlp.exe' = "$yt/yt-dlp.exe"; 'yt.txt' = "$yt/SHA2-256SUMS"; 'deno.zip' = $deno; 'deno.txt' = "$deno.sha256sum"; 'ffmpeg.7z' = "$ff.7z"; 'ffmpeg.txt' = "$ff.7z.sha256" })
+    $get = [ordered]@{ 'yt-dlp.exe' = "$yt/yt-dlp.exe"; 'yt.txt' = "$yt/SHA2-256SUMS"; 'deno.zip' = $deno; 'deno.txt' = "$deno.sha256sum" }
+    if ($can7z) { $get['ffmpeg.7z'] = "$ff.7z" } else { $get['ffmpeg.zip'] = "$ff.zip" }
+    Save-Files $tmp $get
     Test-File $tmp 'yt-dlp.exe' 'yt.txt' '\syt-dlp\.exe$'
     Test-File $tmp 'deno.zip' 'deno.txt' '[0-9A-Fa-f]{64}'
-    Test-File $tmp 'ffmpeg.7z' 'ffmpeg.txt' '[0-9A-Fa-f]{64}'
     Expand-One (Join-Path $tmp 'deno.zip') 'deno.exe' (Join-Path $tmp 'deno.exe')
     $film = Join-Path $tmp 'ffmpeg.exe'
-    if (-not $env:PACK_NO_7Z) { try { & $tar -xf (Join-Path $tmp 'ffmpeg.7z') -C $tmp --strip-components 2 '*/bin/ffmpeg.exe' 2>$null } catch { } }
+    if ($can7z) {
+      Test-Sum $tmp 'ffmpeg.7z' $sum7z
+      try { & $tar -xf (Join-Path $tmp 'ffmpeg.7z') -C $tmp --strip-components 2 '*/bin/ffmpeg.exe' 2>$null } catch { }
+    }
     if (-not (Test-Path -LiteralPath $film) -or (Get-Item -LiteralPath $film).Length -eq 0) {
-      # Windows 10 often cannot open this kind of archive. The same program as a zip is larger, but every Windows can.
-      Write-Host '  Getting FFmpeg in another form, about 100 MB more...'
-      Save-Files $tmp ([ordered]@{ 'ffmpeg.zip' = "$ff.zip"; 'ffmpeg-zip.txt' = "$ff.zip.sha256" })
-      Test-File $tmp 'ffmpeg.zip' 'ffmpeg-zip.txt' '[0-9A-Fa-f]{64}'
+      if ($can7z) {
+        Write-Host '  Getting FFmpeg in another form, about 120 MB more...'
+        Save-Files $tmp ([ordered]@{ 'ffmpeg.zip' = "$ff.zip" })
+      }
+      Test-Sum $tmp 'ffmpeg.zip' $sumZip
       Expand-One (Join-Path $tmp 'ffmpeg.zip') '/bin/ffmpeg.exe' $film
     }
     foreach ($game in $games) {

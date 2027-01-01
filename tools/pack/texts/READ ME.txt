@@ -26,14 +26,24 @@ V             voice chat (you hear people who stand near you)
 J             dance
 X             emotes: wave, clap, point ... (click one, or press 1 to 8;
               walking ends it)
+,             the big map. The small one is always in the corner.
+[             save a place on the map
 Z             a building as a hologram, to build it yourself (Litematica)
 R / U         on an item in your inventory: how to make it / what it is for
 
 Only without Lunar:
 Right Shift   what is on your screen: FPS, clicks per second, crosshair ...
 C             zoom
-,             map
-Y             save a place on the map
+
+SLEEPING
+One player in bed is enough to skip the night. Everybody else has 5 seconds to
+say no: open the chat (T) and click "Keep the night", or type no.
+
+MAP
+It is Xaero's map. Right-click on the big map to save a place there. It shows
+no players and no caves on our server, so nobody finds your hidden things.
+In Lunar you have to turn off Lunar's own minimap once, or you see two:
+Right Shift, search for "Minimap", switch it off.
 
 BUILDING FROM A PLAN
 Stand still, press Z, then "Load Schematics". The plain yellow folder at the

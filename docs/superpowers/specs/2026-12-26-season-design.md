@@ -13,7 +13,7 @@ A Fabric mod for Minecraft 1.21.11 for one survival server: 4 to 8 friends, abou
 
 ## Rules for every part
 1. It stays vanilla Minecraft: no superpowers, no flying, no new ores or mobs to fight. New things look as if they belong.
-2. Everything by right-click, in a menu or on the phone. **Never** a chat message, never a command a player must type. One exception, wished by the user on 2026-12-27: the big games that start by themselves are announced in the chat, with a bar at the top. Tell players things with `Notify`, big moments with `News`.
+2. Everything by right-click, in a menu or on the phone. **Never** a chat message, never a command a player must type. One exception, wished by the user on 2026-12-27: the big games that start by themselves are announced in the chat, with a bar at the top. A second one, wished on 2027-01-01: whoever is awake is asked in the chat before somebody in bed skips the night, and answers there with a click or a no. Tell players things with `Notify`, big moments with `News`.
 3. No building ever appears by itself. Players build, then place a block that gives the place its meaning.
 4. No crowds of NPCs.
 5. No small fixed limits. Every limit has a reason that the menu can say in one sentence.

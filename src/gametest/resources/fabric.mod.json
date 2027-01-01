@@ -22,7 +22,8 @@
 			"dev.season.test.museum.TreasureTest",
 			"dev.season.test.concerts.TruckTest",
 			"dev.season.test.concerts.ConcertsTest",
-			"dev.season.test.contests.ContestsTest"
+			"dev.season.test.contests.ContestsTest",
+			"dev.season.test.sleep.SleepTest"
 		],
 		"fabric-client-gametest": [
 			"dev.season.test.look.LookAround",
