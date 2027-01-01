@@ -1,0 +1,17 @@
+The shapes of three cars come from other people, who allow everybody to use and change them
+under the licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Thank you!
+
+Honda Accord   "2018 Honda Accord" by roflowhale
+               https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736
+               Changed: new wheels, paint, glass and seats, less detail.
+
+Kia Mohave     "3D Scanned Kia Borrego (2008) [Free]" by agent (agentmooshroom5)
+               https://sketchfab.com/3d-models/3d-scanned-kia-borrego-2008-free-623a2a318b59458f9fd51c6a76ee49c3
+               Changed: new roof, windows, mirrors, grille and wheels, red, less detail.
+
+Toyota Hilux   "Toyota Hilux Low Poly" by sebodeweb
+               https://sketchfab.com/3d-models/toyota-hilux-low-poly-87dc5e8d45724fe6b4b68b1f432976fc
+               Changed: white with red lines, new wheels, rear window, bed and details.
+
+The other cars and all sounds were made for this mod.
+The names and badges belong to their makers. This is a free fan project and has nothing to do with them.

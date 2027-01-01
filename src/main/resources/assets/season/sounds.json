@@ -1,0 +1,56 @@
+{
+  "cars_engine": {
+    "subtitle": "subtitles.season.cars_engine",
+    "sounds": [
+      {
+        "name": "season:cars/engine",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "cars_engine_deep": {
+    "subtitle": "subtitles.season.cars_engine_deep",
+    "sounds": [
+      {
+        "name": "season:cars/engine_deep",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "cars_horn": {
+    "subtitle": "subtitles.season.cars_horn",
+    "sounds": [
+      {
+        "name": "season:cars/horn",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "cars_tyres": {
+    "subtitle": "subtitles.season.cars_tyres",
+    "sounds": [
+      {
+        "name": "season:cars/tyres",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "cars_bump": {
+    "subtitle": "subtitles.season.cars_bump",
+    "sounds": [
+      {
+        "name": "season:cars/bump",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "cars_door": {
+    "subtitle": "subtitles.season.cars_door",
+    "sounds": [
+      {
+        "name": "season:cars/door",
+        "attenuation_distance": 16
+      }
+    ]
+  }
+}

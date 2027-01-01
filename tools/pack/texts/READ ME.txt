@@ -53,6 +53,20 @@ Click on a file, then on "Load Schematic": the building stands in front of you
 as a hologram, and you build it with your own blocks.
 Hold Z and press L: what you still need. Hold Z and press G: hide or show it.
 
+CARS
+Press U, open "Cars": every car costs $15,000. Click a car to get in.
+W, S, A, D    drive, brake and steer
+Space         handbrake. Pull it in a bend and the car drifts.
+F             lights
+Left click    horn
+Shift         get out
+Shift + click on a car: what lies in the boot or the bed
+The Hilux has a gearbox you use yourself: right click is the next gear, left
+click one down (below N is reverse), the horn is the middle button.
+Nobody else can drive your car, unless you give them a key in the app.
+Shapes: Accord by roflowhale, Mohave by agentmooshroom5, Hilux by sebodeweb
+(Sketchfab, CC BY 4.0, changed by us).
+
 FULL SCREEN WITHOUT A FRAME (BORDERLESS)
 Just use full screen (F11, or in the video settings). It is a window without
 a frame, so you can click onto your second screen. To turn that off:

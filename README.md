@@ -50,4 +50,14 @@ You need Java 21 to 24 (JDK) and Node.js.
 
 The mod is then in `build/libs/`. Notes for working on it: [CLAUDE.md](CLAUDE.md) and [docs/building.md](docs/building.md).
 
+## Credits for the cars
+
+Three shapes come from other people, changed by us, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+- Honda Accord: ["2018 Honda Accord"](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) by roflowhale
+- Kia Mohave: ["3D Scanned Kia Borrego (2008)"](https://sketchfab.com/3d-models/3d-scanned-kia-borrego-2008-free-623a2a318b59458f9fd51c6a76ee49c3) by agentmooshroom5
+- Toyota Hilux: ["Toyota Hilux Low Poly"](https://sketchfab.com/3d-models/toyota-hilux-low-poly-87dc5e8d45724fe6b4b68b1f432976fc) by sebodeweb
+
+The names and badges of the cars belong to their makers, who have nothing to do with this project.
+
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

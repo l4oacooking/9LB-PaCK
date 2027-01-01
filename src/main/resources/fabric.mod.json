@@ -26,7 +26,8 @@
 			"dev.season.museum.Museum",
 			"dev.season.concerts.Concerts",
 			"dev.season.contests.Contests",
-			"dev.season.sleep.Sleep"
+			"dev.season.sleep.Sleep",
+			"dev.season.cars.Cars"
 		],
 		"client": [
 			"dev.season.client.SeasonClient",
@@ -44,7 +45,8 @@
 			"dev.season.client.events.EventsClient",
 			"dev.season.client.museum.MuseumClient",
 			"dev.season.client.concerts.ConcertsClient",
-			"dev.season.client.contests.ContestsClient"
+			"dev.season.client.contests.ContestsClient",
+			"dev.season.client.cars.CarsClient"
 		],
 		"sodium:config_api_user": ["dev.season.client.look.VideoSettings"]
 	},
